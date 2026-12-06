@@ -1,0 +1,246 @@
+# Formülasyon — Kısıtlı Süsleme Varyasyonu Üretimi (CSE 5013 dönem projesi)
+
+> Bu doküman hem uygulamanın spec'idir (Claude Code buradan kodlar) hem de makalenin III. (Problem Formulation) ve IV. (Method) bölümlerinin kaynağıdır.
+> Son güncelleme: 6 Aralık 2026. Teslim: 13 Aralık 2026.
+
+## 0. Özet
+
+Monofonik bir temadan, neural network kullanmadan, süsleme varyasyonu (diminution) üretiyoruz. Temanın güçlü vuruşlardaki notaları (iskelet) korunuyor, aradaki tick'ler optimizasyonla dolduruluyor. Her aday melodiye bir puan veriliyor (müzikalite + ritim + λ · temaya eşleşme) ve kısıtları sağlayan en yüksek puanlı melodi aranıyor.
+
+- Sadece yerel kısıtlar varsa problem bir DAG üzerinde en uzun yol (−puan cinsinden en kısa yol) problemi → **DP / Viterbi**, polinom zamanda kesin çözüm.
+- Global kısıt (ölçü başına nota sayısı vb.) Markov yapısını bozuyor → **sayaçlı DP** (kesin, durum uzayı çarpımsal büyür) ve **ILP** (kesin, genel ama süresi öngörülemez).
+- Baseline'lar: greedy, uniform rastgele, Markov örnekleme.
+- Doğruluk kanıtı: sayaçlı DP ve ILP her örnekte aynı optimum değeri vermeli.
+
+---
+
+## 1. Veri ve ön işleme
+
+**Kaynak:** music21'in kendi korpusu (ek indirme yok).
+- Essen halk şarkıları koleksiyonu → Markov ve ritim tabloları + ana test seti
+- Bach koralleri (soprano partisi) → stil testi
+
+> Claude Code ilk iş olarak music21 korpusunda Essen koleksiyonunun ve koralin ne kadarının mevcut olduğunu kontrol etmeli, sayıları raporlamalı.
+
+**Filtreler (sırayla):**
+1. Sadece 4/4 ölçülü parçalar.
+2. Monofonik melodi çıkar (Essen zaten monofonik; koralde part 0 = soprano).
+3. Q=16 ızgaraya oturmayan notası olan parçaları at (triole, otuz ikilik vb.). Yuvarlama yapma, at.
+4. Anacrusis (eksik ilk ölçü) varsa ilk ölçüyü 16 tick'e sola dolgu (sus) ile tamamla.
+
+**Normalizasyon:** Her parçayı music21 ton analizine göre Do majör ya da La minöre transpoze et.
+
+**Gam:**
+- Majör: Do Re Mi Fa Sol La Si
+- Minör: La Si Do Re Mi Fa Sol + Sol# (yeden). Armonik minörün yedenini doğal minöre ekliyoruz, 8 nota.
+
+**Bölme (Essen):** Rastgele, seed sabit. Eğitim (tablolar) / test ayrık.
+- Test seti: 40 melodi, 2–8 ölçü uzunluğunda (uzunsa ilk 8 ölçü).
+- Kalan her şey tablolara gider.
+
+**Test setleri:**
+| Set | İçerik | Amaç |
+|---|---|---|
+| Ana set | Essen test bölmesinden 40 melodi | Sayısal sonuçlar, ortalama ± std |
+| Stil testi | 10 Bach koral sopranosu (4/4) | Essen tablosu farklı stilde ne yapıyor |
+| Vitrin | Mozart K. 265 teması (+ Mozart'ın Var. 1'i referans), Händel "Harmonious Blacksmith", Paganini Kapris 24 teması | Dinlenebilir örnekler, gerçek besteciyle kıyas |
+
+Vitrin temaları korpusta yoksa MuseScore/IMSLP'den MusicXML alınır ya da music21 ile elle girilir (8–16 ölçü).
+
+---
+
+## 2. Izgara ve durumlar
+
+- Bir ölçü = 16 tick (her tick bir on altılık). B ölçülük tema için T = 16·B tick, t = 0 … T−1.
+- **Güçlü vuruşlar:** her ölçüde pos = t mod 16 ∈ {0, 8}.
+- **İskelet:** güçlü vuruşlarda temada çalan nota (yeni başlıyor ya da devam ediyor olabilir). Temada o tick sus ise iskelet yok.
+- **Perde kümesi P (tema başına):** temanın en pes ve en tiz notasının ± `pad` gam notası genişletilmiş aralığındaki gam notaları. Varsayılan `pad = 2`.
+  - Twinkle örneği: tema Do4–La4 → P = {La3, Si3, Do4, Re4, Mi4, Fa4, Sol4, La4, Si4, Do5}, |P| = 10.
+- **Durum kümesi S:** her p ∈ P için üç durum
+  - `(p, ON)` — p perdesinde yeni nota başlıyor
+  - `(p, HOLD)` — p çalmaya devam ediyor
+  - `(p, REST)` — sus; en son çalan nota p (geçiş puanı için hafıza)
+  - |S| = 3·|P| (Twinkle: 30)
+- **Melodi** = her tick için bir durum: s_0, s_1, …, s_{T−1}.
+- `mem(s)` = durumun taşıdığı perde (üç türde de p).
+
+---
+
+## 3. Amaç fonksiyonu
+
+**Maksimize et:**
+
+```
+J(s) = M(s) + R(s) + λ · E(s)
+```
+
+### 3.1 Müzikalite M (perde geçiş tablosu)
+
+```
+M(s) = Σ_{t ≥ 1, s_t = (p, ON)}  log P_perde(p | mem(s_{t−1}))
+```
+
+- P_perde: transpozeli Essen eğitim setinden sayılan **perde bigram** tablosu (MIDI perde → MIDI perde). Transpozisyon sayesinde tondan bağımsız; mutlak perde kullandığımız için yön ve oktav bilgisi korunuyor (gam derecesi bigramı Do→Re yukarı ile Do→Re aşağıyı ayırt edemezdi).
+- Ardışık iki nota arasındaki geçişi sayarken araya giren sus atlanır (sus öncesi son nota → sus sonrası ilk nota).
+- Smoothing: add-α, α = 0.1, sadece gam notaları üzerinde normalize.
+- İlk tick'teki notanın (t = 0) geçiş puanı yok (iskelet zaten sabit).
+
+### 3.2 Ritim R (metrik konum tablosu)
+
+```
+R(s) = Σ_t  [ s_t ON ise log r(pos_t),  değilse log(1 − r(pos_t)) ]
+```
+
+- r(pos): Essen eğitim setinde ölçünün pos konumunda (0–15) nota başlama sıklığı.
+- Neden gerekli: G1 sadece ölçüde kaç nota olacağını söylüyor, notaların ölçünün **neresine** düşeceğini söylemiyor. R olmadan K notanın konumu keyfi kalır (ör. hepsi ölçünün başına yığılır). R, vuruş başlarını ve sekizlikleri on altılık arası konumlara tercih ettiriyor.
+- Ağırlığı 1 (M ile aynı log ölçeğinde). İstenirse `w_R` parametresi.
+
+### 3.3 Eşleşme E ve λ
+
+```
+E(s) = Σ_{t ∉ güçlü vuruşlar}  1[ varyasyonda t'de çalan perde = temada t'de çalan perde ]
+```
+
+- "Çalan perde": ON veya HOLD durumundaki p. Sus ise çalan perde yok (eşleşme 0).
+- **λ tek düğme:**
+  - λ > 0 → temayı kopyalamak ödüllendirilir (sadakat)
+  - λ = 0 → tema iskelet dışında umursanmaz
+  - λ < 0 → kopyalamak cezalandırılır (özgünlük)
+- Tarama aralığı: λ ∈ {−3, −2, −1, −0.5, 0, 0.5, 1, 2, 3}. (Bir geçişin log-olasılığı tipik olarak −1 … −5 arası olduğundan bu aralık M ile aynı ölçekte.)
+
+**Sezgi (makalede anlatılacak):** log-olasılıklar negatif, yani her yeni nota puan kaybettirir. Global kısıt olmasa optimum "iskeleti çal, uzat" olur; hiç süsleme çıkmaz. Yoğunluk kısıtı (G1) süslemeyi var eden şeydir.
+
+---
+
+## 4. Kısıtlar
+
+### 4.1 Yerel kısıtlar (DP'de durum/geçiş yasağı olarak, ek maliyetsiz)
+
+| # | Kısıt |
+|---|---|
+| L1 | Her tick'te tam olarak bir durum (tek ses) |
+| L2 | **İskelet:** her güçlü vuruşta, temanın çalan notası p* ise s_t = (p*, ON) |
+| L3 | Sadece gam notaları (P zaten böyle kurulu) |
+| L4 | Perde aralığı: tema aralığı ± `pad` gam notası (P zaten böyle kurulu) |
+| L5 | **En büyük sıçrama:** s_t = (p, ON) ise \|p − mem(s_{t−1})\| ≤ `max_leap` yarım ses |
+| L6 | **Durum geçişleri:** `(p, HOLD)` sadece `(p, ON)` veya `(p, HOLD)`'dan gelir; `(p, REST)` sadece mem = p olan bir durumdan gelir; `(p, ON)` her durumdan gelebilir (L5'e tabi) |
+
+- `max_leap` = max(7, temadaki ardışık iki iskelet notası arasındaki en büyük sıçrama). Böylece iskelet her zaman ulaşılabilir kalır.
+- L2 yüzünden ölçü sınırında bağ (tie) oluşmaz; temada tick 0 sus ise oluşabilir, bu serbest.
+
+### 4.2 Global kısıtlar (sayaç gerektirir)
+
+| # | Kısıt | Kullanım |
+|---|---|---|
+| G1 | Her ölçüde tam **K** adet ON (iskelet dahil). Varsayılan K = 8 | Bütün deneyler |
+| G2 | Her ölçüde en fazla **2** büyük sıçrama (ON geçişinde \|p − mem\| > 4 yarım ses) | Ölçeklenme deneyi |
+| G3 | Her ölçüde en fazla **2** REST tick'i | Ölçeklenme deneyi |
+
+- Geçerlilik: (ölçüdeki iskelet notası sayısı) ≤ K ≤ 16. Değilse o tema/K kombinasyonu atlanır ve raporlanır.
+
+---
+
+## 5. Yöntemler
+
+### 5.1 DP-yerel (Viterbi, sadece L1–L6)
+- V[t][s] = t'ye s durumunda gelen en iyi kısmi puan; geri izleme pointer'ı.
+- Karmaşıklık O(T · |S|²).
+- **Ablasyon olarak** kullanılır: G1 olmadan ne çıktığını göstermek için (beklenti: iskelet + uzatma).
+
+### 5.2 Sayaçlı DP (L1–L6 + G1 [+ G2, G3])
+- Genişletilmiş durum: (s, c1 [, c2, c3]). c1 = ölçüde şimdiye kadarki ON sayısı (0…K), c2 = büyük sıçrama sayısı (0…2), c3 = REST sayısı (0…2).
+- Sayaçlar her ölçü başında sıfırlanır. Ölçünün son tick'inden sonraki geçişte sadece c1 = K (ve c2 ≤ 2, c3 ≤ 2) olan durumlar devam edebilir.
+- Sayaç sınırı aşan geçişler budanır.
+- Karmaşıklık O(T · |S|² · (K+1) · 3 · 3).
+
+### 5.3 ILP (OR-Tools `pywraplp`, SCIP backend)
+- Değişkenler:
+  - x[t, s] ∈ {0, 1}: t'de s durumu seçili
+  - y[t, s, s'] ∈ {0, 1}: t'den t+1'e s → s' geçişi (sadece L5–L6'ya uyan geçişler için oluşturulur)
+- Kısıtlar:
+  - Σ_s x[t, s] = 1 (her t)
+  - Akış: Σ_{s'} y[t, s, s'] = x[t, s] ve Σ_s y[t, s, s'] = x[t+1, s']
+  - L2: iskelet tick'lerinde x[t, (p*, ON)] = 1
+  - G1: her ölçü b için Σ_{t ∈ b} Σ_p x[t, (p, ON)] = K
+  - G2: her ölçü için Σ (büyük sıçramalı ON geçişlerinin y'leri) ≤ 2
+  - G3: her ölçü için Σ_{t ∈ b} Σ_p x[t, (p, REST)] ≤ 2
+- Amaç: Σ y · (geçiş puanı) + Σ x · (düğüm puanı: ritim + λ·eşleşme)
+- Not: log-olasılıklar ondalıklı olduğu için CP-SAT değil MIP çözücü (SCIP) kullanılır.
+- **Makale notu:** sadece yerel kısıtlarla bu model bir en kısa yol / ağ akışı problemidir; LP gevşetmesi zaten tamsayılı çıkar, çözücü dallanmadan biter. Global kısıtlar bu yapıyı bozar ve branch & bound devreye girer. Ölçeklenme deneyindeki ILP süre artışının teorik açıklaması bu.
+
+### 5.4 Baseline'lar
+Hepsi aynı kısıtlara uyar. Bunun için önce geriye doğru bir **ulaşılabilirlik tablosu** hesaplanır: "t'de bu (durum, sayaç) ile kalanı kısıtları sağlayarak bitirmek mümkün mü?" Baseline'lar sadece ulaşılabilir seçenekler arasından seçer, böylece her zaman geçerli melodi üretirler.
+
+| Baseline | Kural |
+|---|---|
+| Greedy | Soldan sağa, her tick'te o anki adım puanı (geçiş + düğüm) en yüksek ulaşılabilir durumu seç |
+| Uniform rastgele | Her tick'te ulaşılabilir durumlar arasından eşit olasılıkla seç; N = 100 örnek, ortalama ve en iyisi raporlanır |
+| Markov örnekleme | Her tick'te ulaşılabilir durumlar arasından adım puanının exp'i ile orantılı örnekle; N = 100. (Pachet ve ark. 2017'nin örnekleme yaklaşımına karşılık: "örneklemek mi, optimize etmek mi?") |
+
+---
+
+## 6. Doğrulama (testler; hepsi yeşil olmadan iş bitmiş sayılmaz)
+
+1. **DP = ILP:** bütün test melodilerinde ve K ∈ {4, 8, 12, 16} için sayaçlı DP ile ILP'nin amaç değeri eşit (tolerans 1e-6).
+2. **Kaba kuvvet:** çok küçük bir örnekte (1 ölçü, 8 tick'e indirgenmiş ızgara, |P| = 4) bütün melodiler sayılır; optimum DP ile aynı.
+3. **Bağımsız kısıt denetleyici:** her yöntemin her çıktısı L1–L6 ve aktif G'ler için ayrı bir fonksiyonla kontrol edilir.
+4. **Puan denetleyici:** çıktının puanı ayrı bir fonksiyonla baştan hesaplanır, yöntemin raporladığı puanla eşit.
+5. **Sıralama:** greedy ≤ DP ve her rastgele örnek ≤ DP.
+
+---
+
+## 7. Deneyler
+
+| # | Deney | Ayar | Ölçülenler | Çıktı |
+|---|---|---|---|---|
+| E0 | Ablasyon: G1 yok | DP-yerel, ana set | ortalama nota yoğunluğu, örnek piano roll | Motivasyon şekli |
+| E1 | **λ taraması** | Sayaçlı DP, K = 8, λ listesi, ana set | Benzerlik (Melody Jaccard), müzikalite (geçiş başına ortalama log-olasılık), eşleşme oranı | Trade-off eğrisi (ort. ± std) — ana grafik |
+| E2 | Yöntem kıyası | Bütün yöntemler, K ∈ {4, 8, 12, 16}, λ = 0 ve λ = −1 | Amaç değeri, optimallik farkı (%), süre | Tablo |
+| E3 | Ölçeklenme | DP vs ILP; G1 / G1+G2 / G1+G2+G3; uzunluk 2, 4, 8, 16 ölçü; pad 2, 4, 6 | Süre (log ölçek), durum sayısı | Grafik |
+| E4 | Stil testi | Essen tablosu, Bach soprano seti | E1 metrikleri, Essen'deki değerlerle kıyas | Kısa tablo + yorum |
+| E5 | Vitrin | K.265 teması, K = 16, λ taraması; diğer vitrin temaları | Mozart Var. 1'e benzerlik (Melody Jaccard), dinleme | MIDI, piano roll |
+
+**Benzerlik metriği:** Luo ve ark. (2026) "How Close to the Theme?" makalesindeki Melody metriği (aralık üçlülerinin Jaccard benzerliği). Sadece değerlendirmede kullanılır, amaç fonksiyonuna girmez. Varyasyondan güçlü vuruş notaları alınarak çıkarılan iskelet ile tema arasında hesaplanır; tam dizi üzerindeki değer de yan bilgi olarak raporlanır. (Tanımın ayrıntısı uygulamadan önce makaleden kontrol edilecek.)
+
+**Raporlama:** her sayısal sonuç ana sette ortalama ± standart sapma. Süreler aynı makinede, 5 tekrarın medyanı.
+
+---
+
+## 8. Çıktılar
+
+- Her üretim için MIDI, iki versiyon:
+  - Sadece melodi
+  - Eşlikli: sol el = her güçlü vuruşta iskelet notasının bir oktav altı, yarım nota (sadece çalma amaçlı, optimizasyona dahil değil)
+- Piano roll PNG'leri (tema ve varyasyon üst üste)
+- `results/*.csv` (her deney için ham sonuçlar) ve `figures/` (makale grafikleri)
+- Sonra: dinleme sayfası (tema / varyasyon yan yana, λ seçici)
+
+## 9. Önerilen repo yapısı
+
+```
+src/
+  data.py        # korpus okuma, filtreler, transpozisyon, ızgara, bölme
+  tables.py      # perde bigram + ritim tablosu
+  model.py       # P, S, iskelet, geçiş/düğüm puanları, kısıt tanımları
+  dp.py          # DP-yerel, sayaçlı DP
+  ilp.py         # OR-Tools modeli
+  baselines.py   # ulaşılabilirlik tablosu, greedy, rastgele, Markov örnekleme
+  metrics.py     # Melody Jaccard, müzikalite, eşleşme, kısıt/puan denetleyici
+  render.py      # MIDI, eşlik, piano roll
+experiments/     # E0–E5 scriptleri
+tests/           # bölüm 6'daki testler (pytest)
+results/  figures/  paper/
+docs/formulasyon.md
+```
+Bağımlılıklar: Python 3.11+, music21, ortools, numpy, matplotlib, pytest. Her yerde sabit seed.
+
+## 10. Açık noktalar
+
+- Minör gam tanımı (doğal minör + yeden) uygun mu, ilk sonuçlara bakınca gözden geçirilecek.
+- K.265 Var. 1 ve diğer vitrin temalarının kaynağı.
+- Telifli melodilerle deneme sonra düşünülecek.
+- `w_R` (ritim ağırlığı) 1 ile başlıyor; çıktılar mekanik duyulursa ayarlanacak.
+
+## 11. Kapsam dışı (teze kalıyor)
+
+Çok sesli doku / kontrpuan, beat switch ve 4/4 dışı ölçüler, neural model. Sınırlamalar bölümündeki köprü cümlesi: kural tabanlı optimizasyon tek seste süsleme yapabiliyor, ama sesler arası etkileşim ve doku değişimi (ör. K.265 Var. 8) kural sayısını patlatıyor → öğrenen bir model gerekiyor.

@@ -1,0 +1,48 @@
+# Sanal ortam
+.venv/
+venv/
+env/
+ENV/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Test / araç önbellekleri
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Editör / IDE
+.vscode/
+.idea/
+.vs/
+*.swp
+
+# İşletim sistemi
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Yerel ayarlar
+.env
+.claude/settings.local.json
+
+# LaTeX ara dosyaları (paper/)
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+*.fdb_latexmk
+*.fls
+*.bbl
+*.blg

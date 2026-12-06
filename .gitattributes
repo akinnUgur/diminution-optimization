@@ -1,0 +1,10 @@
+# Satır sonlarını git normalize etsin (Windows / Linux / macOS arası sorunsuz).
+* text=auto eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# İkili dosyalar
+*.png binary
+*.pdf binary
+*.mid binary
+*.midi binary
