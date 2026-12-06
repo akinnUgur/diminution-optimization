@@ -65,6 +65,14 @@ python -m pytest --runslow                   # aynı kontrol, sıralı, daha uzu
 python -m src.data
 ```
 
+## Deneyler
+
+Her deney `results/` altına ham CSV, `figures/` altına grafik yazar. Sonuçlar repoda hazır gelir.
+
+```bash
+python -m experiments.e0_ablation    # E0: G1 olmadan nota yoğunluğu (~10 sn)
+```
+
 ## Kullanım örneği
 
 ```python
@@ -97,7 +105,7 @@ src/
   baselines.py   # ulaşılabilirlik tablosu, greedy, rastgele, Markov örnekleme
   metrics.py     # Melody benzerliği, müzikalite, eşleşme, kısıt/puan denetleyici
   render.py      # MIDI, eşlik, piano roll
-experiments/     # deney scriptleri (verify_dp_ilp.py; E0–E5)
+experiments/     # deney scriptleri (verify_dp_ilp.py, e0_ablation.py; E1–E5)
 tests/           # pytest testleri
 data/processed/  # işlenmiş veri (tablolar, test temaları)
 results/         # ham sonuçlar (CSV)

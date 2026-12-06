@@ -28,5 +28,19 @@
 
 ## Gözlemler (deneylere girdi)
 
-- **E0 beklentisi tam tutmuyor:** G1 olmadan (DP-yerel) optimum "iskelet + uzatma" değil. Ritim terimi, r'nin yüksek olduğu pos 12'ye nota koymayı ödüllendiriyor. İlk test temasında ölçü başına ortalama 3.1 nota çıktı (yalnızca iskelet olsa 2 olurdu). Yine de süsleme yok denecek kadar az; motivasyon aynen geçerli, cümle "iskelet + güçlü zamanlarda birkaç nota" diye düzeltilebilir.
+- **E0 sonucu (`python -m experiments.e0_ablation`):** spec'teki "iskelet + uzatma" beklentisi tam tutmuyor, ama motivasyon geçerli. 40 temada, λ = 0:
+
+  | | ölçü başına nota (ort. ± std) |
+  |---|---|
+  | yalnız iskelet | 1.84 ± 0.17 |
+  | DP-yerel (G1 yok) | 2.97 ± 0.26 (min 2.1, maks 3.5) |
+  | tema | 4.31 ± 1.05 |
+  | sayaçlı DP (G1, K = 8) | 8 |
+
+  - DP-yerel'in bütün notaları çeyrek konumlarında (pos 0, 4, 8, 12). Hiç sekizlik ya da on altılık nota yok, hiç sus yok.
+  - İskelete eklenen notalar çoğunlukla pos 12'de (bütün notaların %28'i), az sayıda da pos 4'te (%6).
+  - Nedeni ritim teriminin bir konumda nota başlatmaya verdiği kazanç, log r − log(1 − r): pos 12'de +1.36, pos 4'te +0.29. Sekizlik ve on altılık konumlarda kazanç negatif (pos 6 −0.69, pos 14 −0.52, on altılıklarda −3…−6). Yeni bir notanın geçiş maliyetini yalnız pos 12 rahatça karşılıyor.
+  - Makaledeki cümle şöyle düzeltilebilir: "G1 olmadan optimum, iskeleti çeyrek notalarla doldurmanın ötesine geçmez; süsleme çıkmaz."
+  - Sayaçlı DP K = 8'de notalar sekizlik konumlara eşit dağılıyor (her birine %12.5): λ = 0'da bu düz sekizlikler demek.
+  - Ham sonuçlar: `results/e0_ablation.csv`, `e0_positions.csv`, `e0_summary.csv`. Şekiller: `figures/e0_density.png`, `figures/e0_example.png`.
 - DP çözümlerinde aynı perdenin tekrarı sık görülüyor (ör. Sol–Sol–Sol): Essen bigram tablosunda tekrar geçişinin olasılığı yüksek. Çıktılar mekanik duyulursa `w_R` ile birlikte bakılacak noktalardan biri.

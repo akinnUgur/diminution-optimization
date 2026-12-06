@@ -1,0 +1,7 @@
+metric,mean,std,min,max,n
+theme_density,4.3056,1.0469,2.125,7.375,40
+skeleton_density,1.8406,0.1722,1.25,2.0,40
+dp_local_density,2.9727,0.2648,2.125,3.5,40
+dp_K8_density,8.0,0.0,8.0,8.0,40
+dp_local_rest_ticks,0.0,0.0,0.0,0.0,40
+dp_local_onsets_off_quarter,0.0,0.0,0.0,0.0,40

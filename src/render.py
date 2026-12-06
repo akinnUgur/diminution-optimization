@@ -91,6 +91,57 @@ def write_theme_midi(theme: Theme, path: Path) -> Path:
     return path
 
 
+def _draw_events(ax, evs, color, alpha, label=None, inset=0.4):
+    first = True
+    for start, dur, p in evs:
+        if p is None:
+            continue
+        # 0.1-tick gap at the right edge keeps repeated notes visibly separate
+        ax.add_patch(Rectangle((start, p - inset), max(dur - 0.1, 0.5), 2 * inset, color=color,
+                               alpha=alpha, lw=0, label=label if first else None))
+        first = False
+
+
+def piano_roll_panels(theme: Theme, panels: list[tuple[str, Decoded, str]], path: Path,
+                      title: str = "", theme_color: str = "#8c8c8c") -> Path:
+    """One row per melody, each over a faint copy of the theme. panels: (label, melody, color)."""
+    th = theme_events(theme)
+    rows = [("Theme", None, theme_color)] + list(panels)
+    pitches = [p for _, _, p in th if p is not None]
+    for _, mel, _ in panels:
+        pitches += [p for _, _, p in melody_events(mel) if p is not None]
+    fig, axes = plt.subplots(len(rows), 1, sharex=True, sharey=True,
+                             figsize=(max(6, theme.T / 9), 1.35 * len(rows) + 0.6))
+    for ax, (label, mel, color) in zip(axes, rows):
+        if mel is None:
+            _draw_events(ax, th, color, 0.9)
+        else:
+            _draw_events(ax, th, theme_color, 0.25)
+            _draw_events(ax, melody_events(mel), color, 0.95)
+            n = sum(k == "ON" for _, k in mel) / (len(mel) / Q)
+            label = f"{label}  ({n:.2f} notes/measure)"
+        ax.text(0.005, 0.97, label, transform=ax.transAxes, va="top", ha="left", fontsize=8.5, color="#191919")
+        for b in range(0, theme.T + 1, Q):
+            ax.axvline(b, color="#191919", lw=0.6)
+        for b in range(Q // 2, theme.T, Q):
+            ax.axvline(b, color="#b0b0b0", lw=0.4, ls=":")
+        ax.set_ylabel("pitch", fontsize=8, color="#666666")
+        ax.tick_params(labelsize=7, colors="#666666")
+        for side in ("top", "right"):
+            ax.spines[side].set_visible(False)
+    axes[0].set_xlim(0, theme.T)
+    axes[0].set_ylim(min(pitches) - 1.5, max(pitches) + 3.5)
+    axes[-1].set_xlabel("tick (sixteenth); solid = bar line, dotted = beat 3", fontsize=8, color="#666666")
+    if title:
+        fig.suptitle(title, fontsize=10, x=0.01, ha="left")
+    fig.tight_layout()
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=200)
+    plt.close(fig)
+    return path
+
+
 def piano_roll(theme: Theme, mel: Decoded | None, path: Path, title: str = "") -> Path:
     """Theme (grey) and variation (blue) on top of each other."""
     layers = [(theme_events(theme), "0.6", 0.55, "theme")]
