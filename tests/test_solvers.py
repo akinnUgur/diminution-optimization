@@ -59,6 +59,26 @@ def test_dp_equals_ilp_quick(ti, lam, K):
         assert_valid(prob, ilp, cfg)
 
 
+@pytest.mark.parametrize("K", [4, 8, 12])
+@pytest.mark.parametrize("lam", [-1.0, 1.0])
+@pytest.mark.parametrize("ti", range(len(QUICK_THEMES)))
+def test_dp_equals_ilp_quick_match_v1(ti, lam, K):
+    """The v1 definition of E (cfg.match = "sounding", kept for the ablation) also gives DP = ILP."""
+    cfg = Config(K=K, lam=lam, match="sounding")
+    prob = Problem(QUICK_THEMES[ti], TAB, cfg)
+    dp, ilp = solve_dp(prob), solve_ilp(prob)
+    assert dp.feasible == ilp.feasible
+    if dp.feasible:
+        assert dp.score == pytest.approx(ilp.score, abs=TOL)
+        assert_valid(prob, dp, cfg)
+        assert_valid(prob, ilp, cfg)
+
+
+def test_unknown_match_definition_is_rejected():
+    with pytest.raises(ValueError):
+        Problem(QUICK_THEMES[0], TAB, Config(match="nope"))
+
+
 @pytest.mark.parametrize("ti", range(len(QUICK_THEMES)))
 @pytest.mark.parametrize("cfg", [
     Config(K=8, lam=1.0, G2=True, G3=True),

@@ -5,6 +5,8 @@ P and kind is ON / HOLD / REST. mem(s) = P[i] for every kind.
 
 Objective (maximised): J = sum_t node[t, s_t] + sum_{t>=1} trans[s_{t-1}, s_t]
     node  = w_R * (log r(pos) if ON else log(1 - r(pos)))  +  lam * match
+    match = 1 on a weak-beat tick where the theme starts a note and the variation sounds its pitch
+            (cfg.match = "sounding": on every weak-beat tick where it sounds the theme's sounding pitch, v1)
     trans = log P_pitch(p' | mem(s)) if s' is ON else 0
 """
 
@@ -36,6 +38,8 @@ class Config:
     max_big_leaps: int = 2      # G2: per measure
     max_rests: int = 2          # G3: REST ticks per measure
     min_max_leap: int = 7       # L5: max_leap = max(min_max_leap, largest skeleton leap)
+    match: str = "onset"        # E: "onset" = theme notes starting on weak beats (current, v2)
+                                #    "sounding" = every weak-beat tick where the theme sounds (v1, ablation)
 
     def local_only(self) -> Config:
         """Same config without global constraints (DP-local / Viterbi)."""
@@ -90,6 +94,15 @@ class Problem:
             for t in range(n.start, min(n.start + n.dur, self.T)):
                 self.sounding[t] = n.pitch
 
+        # E target: tick -> theme pitch the variation is rewarded for sounding there (weak beats only)
+        if cfg.match == "onset":
+            target = {n.start: n.pitch for n in theme.notes if 0 <= n.start < self.T}
+        elif cfg.match == "sounding":
+            target = {t: p for t, p in enumerate(self.sounding) if p is not None}
+        else:
+            raise ValueError(f"unknown match definition {cfg.match!r}")
+        self.match_target: dict[int, int] = {t: p for t, p in target.items() if not self.is_strong(t)}
+
         self.P = list(P) if P is not None else pitch_set(theme.pitches(), self.mode, cfg.pad)
         self.nP = len(self.P)
         self.S = 3 * self.nP
@@ -132,8 +145,8 @@ class Problem:
         for t in range(T):
             pos = t % self.Q
             score[t] = np.where(self.kind_of == ON, tab.log_r(pos), tab.log_not_r(pos)) * cfg.w_R
-            th = self.sounding[t]
-            if not self.is_strong(t) and th is not None and cfg.lam != 0.0:
+            th = self.match_target.get(t)
+            if th is not None and cfg.lam != 0.0:
                 match = (self.kind_of != REST) & (self.pitch_of == th)
                 score[t] += cfg.lam * match
         self.node_ok = ok

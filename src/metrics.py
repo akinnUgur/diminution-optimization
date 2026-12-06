@@ -73,14 +73,33 @@ def musicality(mel: Decoded, tables: Tables, mode: str) -> float:
     return sum(tables.log_p(mode, a, b) for a, b in zip(ps, ps[1:])) / (len(ps) - 1)
 
 
-def match_rate(mel: Decoded, theme: Theme, Q: int = 16) -> float:
-    """Share of weak-beat ticks (where the theme sounds) on which the variation sounds the same pitch."""
-    th = theme_sounding(theme, len(mel))
-    var = sounding(mel)
-    idx = [t for t in range(len(mel)) if not _strong(t, Q) and th[t] is not None]
+def theme_onsets(theme: Theme, T: int) -> dict[int, int]:
+    """Tick -> pitch of the theme note starting there."""
+    return {n.start: n.pitch for n in theme.notes if 0 <= n.start < T}
+
+
+def match_ticks(theme: Theme, T: int, Q: int = 16, match: str = "onset") -> dict[int, int]:
+    """The ticks E counts (-> the theme pitch to sound there).
+
+    "onset"    (current, v2): weak-beat ticks where the theme starts a note
+    "sounding" (v1, ablation): every weak-beat tick where the theme sounds
+    """
+    if match == "onset":
+        src = theme_onsets(theme, T)
+    elif match == "sounding":
+        src = {t: p for t, p in enumerate(theme_sounding(theme, T)) if p is not None}
+    else:
+        raise ValueError(f"unknown match definition {match!r}")
+    return {t: p for t, p in src.items() if not _strong(t, Q)}
+
+
+def match_rate(mel: Decoded, theme: Theme, Q: int = 16, match: str = "onset") -> float:
+    """E divided by its maximum: share of the counted ticks on which the variation sounds the theme's pitch."""
+    idx = match_ticks(theme, len(mel), Q, match)
     if not idx:
         return float("nan")
-    return sum(var[t] == th[t] for t in idx) / len(idx)
+    var = sounding(mel)
+    return sum(var[t] == p for t, p in idx.items()) / len(idx)
 
 
 def density(mel: Decoded, Q: int = 16) -> float:
@@ -160,9 +179,8 @@ def check_constraints(mel: Decoded, theme: Theme, cfg, Q: int = 16, P: set[int] 
 def objective(mel: Decoded, theme: Theme, tables: Tables, cfg, Q: int = 16) -> dict[str, float]:
     """Recompute J = M + w_R R + lam E from the definitions. Returns all parts."""
     T = len(mel)
-    th = theme_sounding(theme, T)
+    on = match_ticks(theme, T, Q, getattr(cfg, "match", "onset"))
     M = sum(tables.log_p(theme.mode, mel[t - 1][0], mel[t][0]) for t in range(1, T) if mel[t][1] == "ON")
     R = sum(tables.log_r(t % Q) if k == "ON" else tables.log_not_r(t % Q) for t, (_, k) in enumerate(mel))
-    E = sum(1 for t, (p, k) in enumerate(mel)
-            if not _strong(t, Q) and k != "REST" and th[t] is not None and p == th[t])
+    E = sum(1 for t, (p, k) in enumerate(mel) if t in on and k != "REST" and p == on[t])
     return {"M": M, "R": R, "E": E, "J": M + cfg.w_R * R + cfg.lam * E}

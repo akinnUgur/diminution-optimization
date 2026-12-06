@@ -1,7 +1,7 @@
 # Formülasyon — Kısıtlı Süsleme Varyasyonu Üretimi (CSE 5013 dönem projesi)
 
 > Bu doküman hem uygulamanın spec'idir (Claude Code buradan kodlar) hem de makalenin III. (Problem Formulation) ve IV. (Method) bölümlerinin kaynağıdır.
-> Son güncelleme: 6 Aralık 2026 (akşam: gam dışı notalar, anacrusis, bigram tabloları, Melody metriğinin tam tanımı). Teslim: 13 Aralık 2026.
+> Son güncelleme: 6 Aralık 2026 (akşam: gam dışı notalar, anacrusis, bigram tabloları, Melody metriğinin tam tanımı; E'nin v2 tanımı). Teslim: 13 Aralık 2026.
 
 ## 0. Özet
 
@@ -107,10 +107,13 @@ R(s) = Σ_t  [ s_t ON ise log r(pos_t),  değilse log(1 − r(pos_t)) ]
 ### 3.3 Eşleşme E ve λ
 
 ```
-E(s) = Σ_{t ∉ güçlü vuruşlar}  1[ varyasyonda t'de çalan perde = temada t'de çalan perde ]
+E(s) = Σ_{t ∈ O}  1[ varyasyonda t'de çalan perde = temanın t'de başlayan notasının perdesi ]
+O = { t : t güçlü vuruş değil ve temada t'de yeni bir nota başlıyor }
 ```
 
 - "Çalan perde": ON veya HOLD durumundaki p. Sus ise çalan perde yok (eşleşme 0).
+- Temanın uzayan (HOLD) tick'leri E'ye girmez; yalnızca temanın nota başlangıçları sayılır. Eşleşme oranı = E / |O|.
+- **Değişiklik gerekçesi (v2):** eski tanım (zayıf zamanda temada *çalan* perdeyle eşleşme), G1 ile birlikte temanın uzun notalarını aynı perdeyi yeniden basarak doldurmayı ödüllendiriyordu; yeni tanım temanın notalarının uzunluğunu değil yerini ödüllendirir (eski tanım ablasyon için `Config(match="sounding")` olarak kodda duruyor; sonuçları `results/e1_v1/`'de).
 - **λ tek düğme:**
   - λ > 0 → temayı kopyalamak ödüllendirilir (sadakat)
   - λ = 0 → tema iskelet dışında umursanmaz

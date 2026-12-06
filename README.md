@@ -71,6 +71,8 @@ Her deney `results/` altına ham CSV, `figures/` altına grafik yazar. Sonuçlar
 
 ```bash
 python -m experiments.e0_ablation    # E0: G1 olmadan nota yoğunluğu (~10 sn)
+python -m experiments.e1_lambda      # E1: λ taraması (~15 sn; --midi ile out/e1/ altına örnek MIDI)
+python -m experiments.e1_lambda --match sounding   # E'nin ilk tanımıyla (ablasyon): results/e1_v1/, figures/e1_v1_*.png
 ```
 
 ## Kullanım örneği
@@ -105,7 +107,7 @@ src/
   baselines.py   # ulaşılabilirlik tablosu, greedy, rastgele, Markov örnekleme
   metrics.py     # Melody benzerliği, müzikalite, eşleşme, kısıt/puan denetleyici
   render.py      # MIDI, eşlik, piano roll
-experiments/     # deney scriptleri (verify_dp_ilp.py, e0_ablation.py; E1–E5)
+experiments/     # deney scriptleri (verify_dp_ilp.py, e0_ablation.py, e1_lambda.py; E2–E5)
 tests/           # pytest testleri
 data/processed/  # işlenmiş veri (tablolar, test temaları)
 results/         # ham sonuçlar (CSV)

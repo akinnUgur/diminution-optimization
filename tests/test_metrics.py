@@ -35,3 +35,39 @@ def test_patterns_are_a_set_and_jaccard_value():
     a = [60, 62, 64, 65, 67]   # (2,2,1), (2,1,2)
     b = [60, 62, 64, 65, 64]   # (2,2,1), (2,1,-1)
     assert melody_similarity(a, b) == 1 / 3
+
+
+def test_E_counts_only_theme_onsets_on_weak_beats():
+    from src.data import Note, Theme
+    from src.metrics import match_rate, match_ticks, objective
+    from src.model import Config
+    from src.tables import Tables
+
+    # theme: C (0-3), D (4-7), E (8-15); D starts on a weak tick, E on a strong one
+    th = Theme("x", "t", "major", (Note(0, 4, 60), Note(4, 4, 62), Note(8, 8, 64)), 1)
+    assert match_ticks(th, 16) == {4: 62}
+    # variation sounds D from tick 2 to 7: only tick 4 counts, the held ticks 5-7 do not
+    mel = [(60, "ON"), (60, "HOLD"), (62, "ON")] + [(62, "HOLD")] * 5 + [(64, "ON")] + [(64, "HOLD")] * 7
+    assert objective(mel, th, Tables.load(), Config(lam=1.0))["E"] == 1
+    assert match_rate(mel, th) == 1.0
+    # re-articulating D on 5, 6, 7 does not add to E
+    mel2 = mel[:5] + [(62, "ON")] * 3 + mel[8:]
+    assert objective(mel2, th, Tables.load(), Config(lam=1.0))["E"] == 1
+    # a rest on tick 4 loses the match
+    mel3 = mel[:4] + [(62, "REST")] + mel[5:]
+    assert objective(mel3, th, Tables.load(), Config(lam=1.0))["E"] == 0
+
+
+def test_E_sounding_definition_v1():
+    from src.data import Note, Theme
+    from src.metrics import match_rate, match_ticks, objective
+    from src.model import Config
+    from src.tables import Tables
+
+    th = Theme("x", "t", "major", (Note(0, 4, 60), Note(4, 4, 62), Note(8, 8, 64)), 1)
+    # v1 counts every weak-beat tick where the theme sounds (not 0 and 8)
+    assert match_ticks(th, 16, match="sounding") == {**{t: 60 for t in (1, 2, 3)}, **{t: 62 for t in (4, 5, 6, 7)},
+                                                     **{t: 64 for t in range(9, 16)}}
+    mel = [(60, "ON"), (60, "HOLD"), (62, "ON")] + [(62, "HOLD")] * 5 + [(64, "ON")] + [(64, "HOLD")] * 7
+    assert objective(mel, th, Tables.load(), Config(lam=1.0, match="sounding"))["E"] == 1 + 4 + 7
+    assert match_rate(mel, th, match="sounding") == 12 / 14
