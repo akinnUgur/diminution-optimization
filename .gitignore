@@ -46,3 +46,6 @@ desktop.ini
 *.fls
 *.bbl
 *.blg
+
+# Örnek çıktılar
+out/

@@ -1,7 +1,7 @@
 # Formülasyon — Kısıtlı Süsleme Varyasyonu Üretimi (CSE 5013 dönem projesi)
 
 > Bu doküman hem uygulamanın spec'idir (Claude Code buradan kodlar) hem de makalenin III. (Problem Formulation) ve IV. (Method) bölümlerinin kaynağıdır.
-> Son güncelleme: 6 Aralık 2026. Teslim: 13 Aralık 2026.
+> Son güncelleme: 6 Aralık 2026 (akşam: gam dışı notalar, anacrusis, bigram tabloları, Melody metriğinin tam tanımı). Teslim: 13 Aralık 2026.
 
 ## 0. Özet
 
@@ -26,17 +26,22 @@ Monofonik bir temadan, neural network kullanmadan, süsleme varyasyonu (diminuti
 1. Sadece 4/4 ölçülü parçalar.
 2. Monofonik melodi çıkar (Essen zaten monofonik; koralde part 0 = soprano).
 3. Q=16 ızgaraya oturmayan notası olan parçaları at (triole, otuz ikilik vb.). Yuvarlama yapma, at.
-4. Anacrusis (eksik ilk ölçü) varsa ilk ölçüyü 16 tick'e sola dolgu (sus) ile tamamla.
+4. **Anacrusis (eksik ilk ölçü):**
+   - *Test temalarında:* anacrusis notaları atılır, tema ilk tam ölçüden başlar. Bu yüzden eksik kalan son ölçü, son nota HOLD ile uzatılarak 16 tick'e tamamlanır.
+   - *Tablolarda:* anacrusis atılmaz. Notalar ölçü içindeki doğru konumlarına hizalanır (anacrusis ölçünün sonuna denk gelir); sol dolgu tick'leri ritim tablosunda sayılmaz.
+   - Veri istatistiği (makalenin veri bölümü için): uygun 4/4 Essen melodilerinin %80'i, Bach sopranolarının %73'ü anacrusis ile başlıyor.
+5. Gam dışı nota içeren parçalar **atılmaz** (bkz. bölüm 2, perde kümesi P).
 
 **Normalizasyon:** Her parçayı music21 ton analizine göre Do majör ya da La minöre transpoze et.
 
 **Gam:**
 - Majör: Do Re Mi Fa Sol La Si
 - Minör: La Si Do Re Mi Fa Sol + Sol# (yeden). Armonik minörün yedenini doğal minöre ekliyoruz, 8 nota.
+- Veri istatistiği: transpozisyon sonrası Essen parçalarının %20'sinde (minörde %54) ve Bach sopranolarının %49'unda gam dışı nota var. Muhtemel kaynaklar: melodik minör, modal halk şarkıları (Dorian vb.), kromatik geçiş notaları. Sayılar `results/data_stats.csv`'ye yazılır.
 
 **Bölme (Essen):** Rastgele, seed sabit. Eğitim (tablolar) / test ayrık.
-- Test seti: 40 melodi, 2–8 ölçü uzunluğunda (uzunsa ilk 8 ölçü).
-- Kalan her şey tablolara gider.
+- Test seti: 40 melodi, 4/4, 2–8 ölçü uzunluğunda (uzunsa ilk 8 ölçü).
+- Kalan her şey tablolara gider (bigram için bütün ölçüler, ritim için sadece 4/4; bkz. bölüm 3).
 
 **Test setleri:**
 | Set | İçerik | Amaç |
@@ -54,8 +59,9 @@ Vitrin temaları korpusta yoksa MuseScore/IMSLP'den MusicXML alınır ya da musi
 - Bir ölçü = 16 tick (her tick bir on altılık). B ölçülük tema için T = 16·B tick, t = 0 … T−1.
 - **Güçlü vuruşlar:** her ölçüde pos = t mod 16 ∈ {0, 8}.
 - **İskelet:** güçlü vuruşlarda temada çalan nota (yeni başlıyor ya da devam ediyor olabilir). Temada o tick sus ise iskelet yok.
-- **Perde kümesi P (tema başına):** temanın en pes ve en tiz notasının ± `pad` gam notası genişletilmiş aralığındaki gam notaları. Varsayılan `pad = 2`.
-  - Twinkle örneği: tema Do4–La4 → P = {La3, Si3, Do4, Re4, Mi4, Fa4, Sol4, La4, Si4, Do5}, |P| = 10.
+- **Perde kümesi P (tema başına):** (temanın en pes ve en tiz notasının ± `pad` gam notası genişletilmiş aralığındaki gam notaları) **∪ (temada geçen bütün perdeler)**. Varsayılan `pad = 2`.
+  - Gerekçe: varyasyon temanın kendi ses malzemesini kullanır. Tema gam dışı bir nota (ör. Fa#) kullanıyorsa o nota P'ye girer; böylece iskelet notaları her zaman P'de olur ve L2 ile L3 çelişmez. Temada geçmeyen kromatik notalar kullanılmaz.
+  - Twinkle örneği: tema Do4–La4, gam dışı notası yok → P = {La3, Si3, Do4, Re4, Mi4, Fa4, Sol4, La4, Si4, Do5}, |P| = 10.
 - **Durum kümesi S:** her p ∈ P için üç durum
   - `(p, ON)` — p perdesinde yeni nota başlıyor
   - `(p, HOLD)` — p çalmaya devam ediyor
@@ -81,8 +87,11 @@ M(s) = Σ_{t ≥ 1, s_t = (p, ON)}  log P_perde(p | mem(s_{t−1}))
 ```
 
 - P_perde: transpozeli Essen eğitim setinden sayılan **perde bigram** tablosu (MIDI perde → MIDI perde). Transpozisyon sayesinde tondan bağımsız; mutlak perde kullandığımız için yön ve oktav bilgisi korunuyor (gam derecesi bigramı Do→Re yukarı ile Do→Re aşağıyı ayırt edemezdi).
+- **Majör ve minör için ayrı tablo.** Tema hangi moddaysa o tablo kullanılır (aynı notalar, farklı çekim merkezi; minörde yeden → tonik).
+- Tablolar **bütün ölçülerden** sayılır (test melodileri hariç ~8500 melodi). Perde geçişleri ölçüden bağımsız; 4/4'te sadece 337 minör melodi olduğu için bu, minör tabloyu seyreklikten kurtarır.
+- Gam dışı notalar sayıma dahildir (atılmaz).
 - Ardışık iki nota arasındaki geçişi sayarken araya giren sus atlanır (sus öncesi son nota → sus sonrası ilk nota).
-- Smoothing: add-α, α = 0.1, sadece gam notaları üzerinde normalize.
+- Smoothing: add-α, α = 0.1, ilgili aralıktaki **12 yarım sesin hepsi** üzerinde normalize (P'ye giren kromatik notaların geçiş puanı tanımlı olsun diye).
 - İlk tick'teki notanın (t = 0) geçiş puanı yok (iskelet zaten sabit).
 
 ### 3.2 Ritim R (metrik konum tablosu)
@@ -91,7 +100,7 @@ M(s) = Σ_{t ≥ 1, s_t = (p, ON)}  log P_perde(p | mem(s_{t−1}))
 R(s) = Σ_t  [ s_t ON ise log r(pos_t),  değilse log(1 − r(pos_t)) ]
 ```
 
-- r(pos): Essen eğitim setinde ölçünün pos konumunda (0–15) nota başlama sıklığı.
+- r(pos): Essen eğitim setinin **sadece 4/4** melodilerinde ölçünün pos konumunda (0–15) nota başlama sıklığı. Anacrusis dolgu tick'leri sayılmaz.
 - Neden gerekli: G1 sadece ölçüde kaç nota olacağını söylüyor, notaların ölçünün **neresine** düşeceğini söylemiyor. R olmadan K notanın konumu keyfi kalır (ör. hepsi ölçünün başına yığılır). R, vuruş başlarını ve sekizlikleri on altılık arası konumlara tercih ettiriyor.
 - Ağırlığı 1 (M ile aynı log ölçeğinde). İstenirse `w_R` parametresi.
 
@@ -120,7 +129,7 @@ E(s) = Σ_{t ∉ güçlü vuruşlar}  1[ varyasyonda t'de çalan perde = temada 
 |---|---|
 | L1 | Her tick'te tam olarak bir durum (tek ses) |
 | L2 | **İskelet:** her güçlü vuruşta, temanın çalan notası p* ise s_t = (p*, ON) |
-| L3 | Sadece gam notaları (P zaten böyle kurulu) |
+| L3 | Sadece P'deki perdeler: gam notaları + temanın kendi notaları (P zaten böyle kurulu) |
 | L4 | Perde aralığı: tema aralığı ± `pad` gam notası (P zaten böyle kurulu) |
 | L5 | **En büyük sıçrama:** s_t = (p, ON) ise \|p − mem(s_{t−1})\| ≤ `max_leap` yarım ses |
 | L6 | **Durum geçişleri:** `(p, HOLD)` sadece `(p, ON)` veya `(p, HOLD)`'dan gelir; `(p, REST)` sadece mem = p olan bir durumdan gelir; `(p, ON)` her durumdan gelebilir (L5'e tabi) |
@@ -194,13 +203,26 @@ Hepsi aynı kısıtlara uyar. Bunun için önce geriye doğru bir **ulaşılabil
 | # | Deney | Ayar | Ölçülenler | Çıktı |
 |---|---|---|---|---|
 | E0 | Ablasyon: G1 yok | DP-yerel, ana set | ortalama nota yoğunluğu, örnek piano roll | Motivasyon şekli |
-| E1 | **λ taraması** | Sayaçlı DP, K = 8, λ listesi, ana set | Benzerlik (Melody Jaccard), müzikalite (geçiş başına ortalama log-olasılık), eşleşme oranı | Trade-off eğrisi (ort. ± std) — ana grafik |
+| E1 | **λ taraması** | Sayaçlı DP, K = 8, λ listesi, ana set | Benzerlik (Melody, tam melodi üzerinde), müzikalite (geçiş başına ortalama log-olasılık), eşleşme oranı | Trade-off eğrisi (ort. ± std) — ana grafik |
 | E2 | Yöntem kıyası | Bütün yöntemler, K ∈ {4, 8, 12, 16}, λ = 0 ve λ = −1 | Amaç değeri, optimallik farkı (%), süre | Tablo |
 | E3 | Ölçeklenme | DP vs ILP; G1 / G1+G2 / G1+G2+G3; uzunluk 2, 4, 8, 16 ölçü; pad 2, 4, 6 | Süre (log ölçek), durum sayısı | Grafik |
 | E4 | Stil testi | Essen tablosu, Bach soprano seti | E1 metrikleri, Essen'deki değerlerle kıyas | Kısa tablo + yorum |
-| E5 | Vitrin | K.265 teması, K = 16, λ taraması; diğer vitrin temaları | Mozart Var. 1'e benzerlik (Melody Jaccard), dinleme | MIDI, piano roll |
+| E5 | Vitrin | K.265 teması, K = 16, λ taraması; diğer vitrin temaları | Melody(bizim varyasyon, Mozart Var. 1); doğrulama: Melody(iskelet(Mozart Var. 1), iskelet(tema)); dinleme | MIDI, piano roll |
 
-**Benzerlik metriği:** Luo ve ark. (2026) "How Close to the Theme?" makalesindeki Melody metriği (aralık üçlülerinin Jaccard benzerliği). Sadece değerlendirmede kullanılır, amaç fonksiyonuna girmez. Varyasyondan güçlü vuruş notaları alınarak çıkarılan iskelet ile tema arasında hesaplanır; tam dizi üzerindeki değer de yan bilgi olarak raporlanır. (Tanımın ayrıntısı uygulamadan önce makaleden kontrol edilecek.)
+**Benzerlik metriği — Melody** (Luo ve ark. 2026, "How Close to the Theme?", Tablo 1 ve ek Measures bölümü):
+- **Melodi:** her onset'teki en tiz nota (skyline). Bizim melodiler zaten monofonik, melodinin kendisi.
+- **Aralık dizisi:** ardışık notalar arası aralıklar, yarım ses cinsinden. Süreler ve suslar yok sayılır (sadece onset sırası).
+- **Üç aralıklık diziler:** ardışık 3 aralık (yani 4 notalık pencere) birer örüntü. Her melodiden bu örüntülerin **farklı olanlarının kümesi** çıkarılır (tekrar sayısı önemsiz).
+- **Skor:** Jaccard = |A ∩ B| / |A ∪ B|. Kümelerden biri boşsa (melodi 4 notadan kısaysa) skor 0.
+- Aralıkla çalıştığı için transpozisyondan etkilenmez.
+- Makale aralıkların işaretli olduğunu açıkça yazmıyor; işaretli (yönlü: +2 ≠ −2) uyguluyoruz (aynı makaledeki Melody-Intervals ölçüsü de −12…+12 işaretli aralık kullanıyor). Makalede bu varsayım belirtilecek.
+- Neden bu metrik: makalenin Tablo 1'inde hem bölüm etiketleriyle (0.92) hem dinleyici puanlarıyla (r = 0.62) en iyi uyuşan ölçü.
+- Sadece değerlendirmede kullanılır, amaç fonksiyonuna girmez (global bir ölçü, DP'nin Markov yapısını bozardı).
+
+**Nerede hesaplanır (önemli):**
+- L2 iskeleti kesin kısıt olarak sabitlediği için, bizim çıktılarımızın iskeleti her zaman temanın iskeletine eşittir; iskelet üzerinde hesaplanan Melody bütün yöntemler ve λ'lar için 1 çıkar, hiçbir şey ölçmez.
+- Bu yüzden **E1'de Melody tam melodiler üzerinde** hesaplanır: Melody(varyasyon, tema). λ > 0 temanın örüntülerinin varyasyonda yeniden görünmesini artırır; ölçülen şey tam olarak "temanın melodisi ne kadar yeniden duyuluyor" (makalenin bulgusuyla da uyumlu: yüksek benzerlik çoğunlukla temanın melodisinin yeniden belirmesinden geliyor).
+- **E5'te** asıl karşılaştırma Melody(bizim varyasyon, Mozart Var. 1): iki diminution'ı tam melodi olarak kıyaslar. Ek doğrulama: Mozart Var. 1'in güçlü vuruş notalarından çıkarılan iskelet ile temanın iskeleti arasındaki Melody yüksek çıkmalı; bu, iskeleti kesin kısıt yapma kararımızı gerçek bir besteci üzerinde destekler.
 
 **Raporlama:** her sayısal sonuç ana sette ortalama ± standart sapma. Süreler aynı makinede, 5 tekrarın medyanı.
 
@@ -240,6 +262,7 @@ Bağımlılıklar: Python 3.11+, music21, ortools, numpy, matplotlib, pytest. He
 - K.265 Var. 1 ve diğer vitrin temalarının kaynağı.
 - Telifli melodilerle deneme sonra düşünülecek.
 - `w_R` (ritim ağırlığı) 1 ile başlıyor; çıktılar mekanik duyulursa ayarlanacak.
+- İsteğe bağlı ikinci metrik: aynı makalenin Rhythm ölçüsü (onset'ler arası sürelerin, on altılık cinsinden ve bir ölçüyle sınırlı, Mallows/EMD mesafesi). Vakit kalırsa.
 
 ## 11. Kapsam dışı (teze kalıyor)
 

@@ -37,22 +37,71 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-## Kurulumu doğrulama
+## Testler
 
 ```bash
 python -m pytest
 ```
 
-Bütün testler yeşil olmalı (Python sürümü, bağımlılıklar, SCIP çözücüsü ve music21 korpusu kontrol edilir).
+Yaklaşık 2 dakika sürer. Bütün testlerin geçmesi gerekir. Kapsam:
+
+- ortam (Python sürümü, bağımlılıklar, SCIP çözücüsü, music21 korpusu)
+- veri işleme (anacrusis hizalama, bağlar, tablolar)
+- Melody metriği
+- spec bölüm 6'daki doğrulamalar: DP = ILP, kaba kuvvet, bağımsız kısıt denetleyici, bağımsız puan denetleyici, greedy/örnekler ≤ DP
+
+Çıktıdaki **160 "skipped" test normaldir:** bunlar her test temasında tam DP = ILP kontrolü yapan yavaş testlerdir. İki yolla çalıştırılabilir:
+
+```bash
+python -m experiments.verify_dp_ilp          # paralel, ~5-10 dk, sonuç: results/verify_dp_ilp_lam0.csv
+python -m pytest --runslow                   # aynı kontrol, sıralı, daha uzun
+```
+
+## Veri
+
+İşlenmiş veri repoda hazır gelir (`data/processed/tables.json`, `data/processed/themes.json`, `results/data_stats.csv`), korpusu yeniden işlemek gerekmez. Baştan üretmek için (birkaç dakika sürer):
+
+```bash
+python -m src.data
+```
+
+## Kullanım örneği
+
+```python
+from src.data import load_themes
+from src.tables import Tables
+from src.model import Config, Problem
+from src.dp import solve_dp
+from src.ilp import solve_ilp
+from src.render import write_midi, piano_roll
+
+theme = load_themes("essen_test")[0]            # 40 Essen test temasından biri
+prob = Problem(theme, Tables.load(), Config(K=8, lam=-1.0))
+sol = solve_dp(prob)                             # sayaçlı DP (kesin)
+print(sol.score, solve_ilp(prob).score)          # ILP aynı optimumu verir
+mel = prob.decode(sol.states)                    # [(midi_perde, "ON"|"HOLD"|"REST"), ...]
+write_midi(mel, theme, "out/variation.mid", accompaniment=True)
+piano_roll(theme, mel, "out/variation.png")
+```
 
 ## Repo yapısı
 
 ```
-src/           # kaynak kod (data, tables, model, dp, ilp, baselines, metrics, render)
-experiments/   # E0–E5 deney scriptleri
-tests/         # pytest testleri
-results/       # deneylerin ham sonuçları (CSV)
-figures/       # makale grafikleri
-paper/         # makale
-docs/          # formülasyon / spec
+src/
+  config.py      # sabitler, seed, yollar
+  data.py        # korpus okuma, filtreler, transpozisyon, ızgara, bölme
+  tables.py      # perde bigram (majör/minör) + ritim tablosu
+  model.py       # P, S, iskelet, geçiş/düğüm puanları, kısıtlar
+  dp.py          # DP-yerel (Viterbi), sayaçlı DP
+  ilp.py         # OR-Tools / SCIP modeli
+  baselines.py   # ulaşılabilirlik tablosu, greedy, rastgele, Markov örnekleme
+  metrics.py     # Melody benzerliği, müzikalite, eşleşme, kısıt/puan denetleyici
+  render.py      # MIDI, eşlik, piano roll
+experiments/     # deney scriptleri (verify_dp_ilp.py; E0–E5)
+tests/           # pytest testleri
+data/processed/  # işlenmiş veri (tablolar, test temaları)
+results/         # ham sonuçlar (CSV)
+figures/         # makale grafikleri
+paper/           # makale
+docs/            # formulasyon.md (spec), uygulama_notlari.md
 ```

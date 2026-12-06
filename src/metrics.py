@@ -1,0 +1,168 @@
+"""Evaluation metrics and independent checkers.
+
+The constraint checker and the score checker are written from the spec,
+without the compiled arrays of ``model.Problem``, so they catch bugs there.
+A melody here is a decoded list of (pitch, kind) with kind in ON/HOLD/REST.
+"""
+
+from __future__ import annotations
+
+from .config import scale_of
+from .data import Theme
+from .tables import Tables
+
+Decoded = list[tuple[int, str]]
+
+
+# ---------------------------------------------------------------------------
+# Melody similarity (Luo et al. 2026, "How Close to the Theme?")
+# ---------------------------------------------------------------------------
+
+
+def interval_patterns(pitches: list[int]) -> set[tuple[int, int, int]]:
+    """Distinct patterns of 3 consecutive signed intervals (in semitones)."""
+    iv = [b - a for a, b in zip(pitches, pitches[1:])]
+    return {tuple(iv[i:i + 3]) for i in range(len(iv) - 2)}
+
+
+def melody_similarity(a: list[int], b: list[int]) -> float:
+    """Jaccard similarity of the interval-pattern sets; 0 if either set is empty."""
+    A, B = interval_patterns(a), interval_patterns(b)
+    if not A or not B:
+        return 0.0
+    return len(A & B) / len(A | B)
+
+
+# ---------------------------------------------------------------------------
+# Melody helpers
+# ---------------------------------------------------------------------------
+
+
+def onset_pitches(mel: Decoded) -> list[int]:
+    return [p for p, k in mel if k == "ON"]
+
+
+def sounding(mel: Decoded) -> list[int | None]:
+    return [p if k != "REST" else None for p, k in mel]
+
+
+def theme_sounding(theme: Theme, T: int) -> list[int | None]:
+    out: list[int | None] = [None] * T
+    for n in theme.notes:
+        for t in range(n.start, n.start + n.dur):
+            if 0 <= t < T:
+                out[t] = n.pitch
+    return out
+
+
+def _strong(t: int, Q: int) -> bool:
+    return t % Q == 0 or t % Q == Q // 2
+
+
+def skeleton_pitches(mel: Decoded, Q: int = 16) -> list[int]:
+    """Pitches sounding on strong beats (rests skipped)."""
+    s = sounding(mel)
+    return [p for t, p in enumerate(s) if _strong(t, Q) and p is not None]
+
+
+def musicality(mel: Decoded, tables: Tables, mode: str) -> float:
+    """Mean log-probability per pitch transition (between consecutive notes)."""
+    ps = onset_pitches(mel)
+    if len(ps) < 2:
+        return float("nan")
+    return sum(tables.log_p(mode, a, b) for a, b in zip(ps, ps[1:])) / (len(ps) - 1)
+
+
+def match_rate(mel: Decoded, theme: Theme, Q: int = 16) -> float:
+    """Share of weak-beat ticks (where the theme sounds) on which the variation sounds the same pitch."""
+    th = theme_sounding(theme, len(mel))
+    var = sounding(mel)
+    idx = [t for t in range(len(mel)) if not _strong(t, Q) and th[t] is not None]
+    if not idx:
+        return float("nan")
+    return sum(var[t] == th[t] for t in idx) / len(idx)
+
+
+def density(mel: Decoded, Q: int = 16) -> float:
+    """Mean number of onsets per measure."""
+    return sum(k == "ON" for _, k in mel) / (len(mel) / Q)
+
+
+# ---------------------------------------------------------------------------
+# Independent constraint checker (L1-L6, G1-G3)
+# ---------------------------------------------------------------------------
+
+
+def allowed_pitches(theme: Theme, pad: int) -> set[int]:
+    scale = scale_of(theme.mode)
+    tp = [n.pitch for n in theme.notes]
+    lo, hi = min(tp), max(tp)
+    below = sorted((p for p in range(lo - 1, lo - 1 - 12 * (pad + 1), -1) if p % 12 in scale), reverse=True)
+    above = sorted(p for p in range(hi + 1, hi + 1 + 12 * (pad + 1)) if p % 12 in scale)
+    low = below[pad - 1] if pad > 0 else lo
+    high = above[pad - 1] if pad > 0 else hi
+    return {p for p in range(low, high + 1) if p % 12 in scale} | set(tp)
+
+
+def check_constraints(mel: Decoded, theme: Theme, cfg, Q: int = 16, P: set[int] | None = None) -> list[str]:
+    """Return a list of violated constraints (empty = valid). ``cfg`` is a model.Config."""
+    errors: list[str] = []
+    T = theme.n_measures * Q
+    if len(mel) != T:                                                       # L1
+        return [f"L1: length {len(mel)} != {T}"]
+    if any(k not in ("ON", "HOLD", "REST") for _, k in mel):
+        return ["L1: unknown state kind"]
+    th = theme_sounding(theme, T)
+    allowed = P if P is not None else allowed_pitches(theme, cfg.pad)
+    skel_ticks = [t for t in range(T) if _strong(t, Q) and th[t] is not None]
+    skel = [th[t] for t in skel_ticks]
+    max_leap = max([cfg.min_max_leap] + [abs(a - b) for a, b in zip(skel, skel[1:])])
+
+    if mel[0][1] != "ON":
+        errors.append("start: first tick must be ON")
+    for t in skel_ticks:                                                    # L2
+        if mel[t] != (th[t], "ON"):
+            errors.append(f"L2: t={t} expected ({th[t]}, ON), got {mel[t]}")
+    for t, (p, _) in enumerate(mel):                                        # L3, L4
+        if p not in allowed:
+            errors.append(f"L3/L4: t={t} pitch {p} not allowed")
+    for t in range(1, T):
+        (p0, k0), (p, k) = mel[t - 1], mel[t]
+        if k == "ON" and abs(p - p0) > max_leap:                            # L5
+            errors.append(f"L5: t={t} leap {abs(p - p0)} > {max_leap}")
+        if k == "HOLD" and not (p == p0 and k0 in ("ON", "HOLD")):          # L6
+            errors.append(f"L6: t={t} HOLD {p} after {(p0, k0)}")
+        if k == "REST" and p != p0:
+            errors.append(f"L6: t={t} REST mem {p} after {(p0, k0)}")
+
+    for b in range(theme.n_measures):
+        ticks = range(b * Q, (b + 1) * Q)
+        n_on = sum(mel[t][1] == "ON" for t in ticks)
+        if cfg.G1 and n_on != cfg.K:
+            errors.append(f"G1: measure {b} has {n_on} onsets != {cfg.K}")
+        if cfg.G2:
+            leaps = sum(1 for t in ticks if t > 0 and mel[t][1] == "ON"
+                        and abs(mel[t][0] - mel[t - 1][0]) > cfg.big_leap)
+            if leaps > cfg.max_big_leaps:
+                errors.append(f"G2: measure {b} has {leaps} big leaps")
+        if cfg.G3:
+            rests = sum(mel[t][1] == "REST" for t in ticks)
+            if rests > cfg.max_rests:
+                errors.append(f"G3: measure {b} has {rests} rests")
+    return errors
+
+
+# ---------------------------------------------------------------------------
+# Independent score checker
+# ---------------------------------------------------------------------------
+
+
+def objective(mel: Decoded, theme: Theme, tables: Tables, cfg, Q: int = 16) -> dict[str, float]:
+    """Recompute J = M + w_R R + lam E from the definitions. Returns all parts."""
+    T = len(mel)
+    th = theme_sounding(theme, T)
+    M = sum(tables.log_p(theme.mode, mel[t - 1][0], mel[t][0]) for t in range(1, T) if mel[t][1] == "ON")
+    R = sum(tables.log_r(t % Q) if k == "ON" else tables.log_not_r(t % Q) for t, (_, k) in enumerate(mel))
+    E = sum(1 for t, (p, k) in enumerate(mel)
+            if not _strong(t, Q) and k != "REST" and th[t] is not None and p == th[t])
+    return {"M": M, "R": R, "E": E, "J": M + cfg.w_R * R + cfg.lam * E}
