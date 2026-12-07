@@ -63,11 +63,11 @@ to right, choosing at every tick among the reachable next states only:
 \subsection{Exact constrained sampling}
 To draw from
 \begin{equation}
-  p_\tau(x) = \frac{\exp(J(x)/\tau)}{Z_\tau}, \qquad
-  Z_\tau = \sum_{x\ \text{feasible}} \exp(J(x)/\tau),
+  p_\tau(x) = \frac{\exp(J(x)/\tau)}{Z_\tau}, \quad
+  Z_\tau = \sum_{x} \exp(J(x)/\tau),
   \label{eq:ptau}
 \end{equation}
-we run \eqref{eq:dp} with all weights divided by $\tau$ and $\max$ replaced by
+where $x$ runs over the feasible melodies, we run \eqref{eq:dp} with all weights divided by $\tau$ and $\max$ replaced by
 log-sum-exp. This computes $\alpha_t(s,c)$, the log of the total weight of all
 feasible prefixes ending in $(t,s,c)$, and $\log Z_\tau$. The melody is then
 sampled backward~\cite{carter1994gibbs}: the last state with probability

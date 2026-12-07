@@ -23,17 +23,20 @@ parts of a state. A melody is a sequence of states $x = (s_0, \dots, s_{T-1})$,
 so $|S| = 3|P|$ and there are $|S|^T$ candidate sequences before constraints.
 
 \subsection{Allowed transitions}
-A transition $s \to s'$ between consecutive ticks is allowed ($(s,s') \in A$) if
+A transition $s \to s'$ between consecutive ticks is allowed, written
+$(s,s') \in A$, if
 \begin{itemize}
-  \item $s' = (p,\textsc{on})$ and $|p - \mathrm{pitch}(s)| \le L$ (bounded leap), or
-  \item $s' = (p,\textsc{hold})$, $\mathrm{pitch}(s) = p$ and
-        $\mathrm{kind}(s) \in \{\textsc{on}, \textsc{hold}\}$, or
+  \item $s' = (p,\textsc{on})$ and $|p - \mathrm{pitch}(s)| \le L$ (bounded leap);
+  \item $s' = (p,\textsc{hold})$ and $s$ is $(p,\textsc{on})$ or $(p,\textsc{hold})$
+        (only a sounding note can be held); or
   \item $s' = (p,\textsc{rest})$ and $\mathrm{pitch}(s) = p$.
 \end{itemize}
-The leap bound is $L = \max(7, \text{largest interval between consecutive
-skeleton notes})$ semitones, so the skeleton can always be reached.
+The leap bound $L$ is 7 semitones, or the largest interval between consecutive
+skeleton notes if that is larger, so the skeleton can always be reached.
 
 \subsection{Decision variables}
+The model has one binary variable per state and tick and one per allowed
+transition:
 \begin{align}
   x_{t,s} &\in \{0,1\} && \text{state $s$ is used at tick $t$,}\\
   y_{t,s,s'} &\in \{0,1\} && \text{transition $s \to s'$ between $t$ and $t+1$,}
@@ -74,20 +77,22 @@ where
 
 \emph{Fidelity term.} Let $\mathcal{O}$ be the weak-beat ticks on which a note of
 the theme starts, and $\theta_t$ the pitch of that note. $E$ counts how many of
-them the variation sounds at the same place:
+them the variation sounds at the same place. With
+$S_t^{\theta} = \{ s \in S : \mathrm{pitch}(s) = \theta_t,\ \mathrm{kind}(s) \ne \textsc{rest} \}$,
+the states that sound the theme's pitch at tick $t$,
 \begin{equation}
-  E = \sum_{t \in \mathcal{O}} \;\sum_{s:\ \mathrm{kind}(s) \ne \textsc{rest},\
-      \mathrm{pitch}(s) = \theta_t} x_{t,s} .
+  E = \sum_{t \in \mathcal{O}} \sum_{s \in S_t^{\theta}} x_{t,s} .
 \end{equation}
 The weight $\lambda$ is the single control: $\lambda > 0$ rewards keeping the
 theme's notes, $\lambda < 0$ penalizes it, and $\lambda = 0$ ignores the theme
 apart from the skeleton.
 
 \subsection{Constraints}
+The feasible melodies are the binary solutions of
 \begin{align}
   &\textstyle\sum_{s} x_{t,s} = 1 && \forall t \label{eq:one}\\
-  &\textstyle\sum_{s'} y_{t,s,s'} = x_{t,s},\quad
-   \sum_{s} y_{t,s,s'} = x_{t+1,s'} && \forall t \le T-2,\ s, s' \label{eq:flow}\\
+  &\textstyle\sum_{s'} y_{t,s,s'} = x_{t,s} && \forall t \le T-2,\ s \nonumber\\
+  &\textstyle\sum_{s} y_{t,s,s'} = x_{t+1,s'} && \forall t \le T-2,\ s' \label{eq:flow}\\
   &x_{t,(\sigma_t,\textsc{on})} = 1 && \forall t \in \mathcal{W} \label{eq:skeleton}\\
   &\textstyle\sum_{t \in \mathcal{M}_b} \sum_{p \in P} x_{t,(p,\textsc{on})} = K && \forall b \label{eq:g1}
 \end{align}
