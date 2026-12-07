@@ -1,109 +1,115 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Diminution — dinleme</title>
-<link rel="stylesheet" href="style.css">
+<title>Diminution — listening lab</title>
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <main class="viz-root">
-  <header>
-    <h1>Kısıtlı süsleme varyasyonu — dinleme</h1>
-    <p class="lead">
-      Temanın güçlü vuruşlarındaki notalar (iskelet) korunur, aradaki tick'ler optimizasyonla doldurulur.
-      Tema ile varyasyonu dinleyin; λ temaya sadakati, K ölçü başına nota sayısını ayarlar.
-      Kesin örneklemede τ (sıcaklık) en yüksek puan ile çeşitlilik arasında gezinir:
-      τ küçükken DP optimumu, τ = 1'de modelin kendi dağılımı.
-    </p>
+  <header class="top">
+    <div class="brand"><span class="logo" aria-hidden="true"></span>Diminution <span class="dim">· listening lab</span></div>
+    <a class="pill ghost" href="https://github.com/akinnUgur/diminution-optimization/blob/main/paper/main.pdf">Read the paper →</a>
   </header>
 
-  <section class="controls" aria-label="Seçimler">
-    <label class="field">
-      <span>Tema</span>
-      <select id="theme"></select>
-    </label>
+  <section class="hero">
+    <h1>Theme &amp; variation</h1>
+    <p class="lead">
+      The notes on the theme's strong beats (the <em>skeleton</em>) stay fixed; every tick in between is
+      filled by optimization. Pick a method and listen to the theme and its variation side by side.
+      <b>K</b> sets the notes per measure, <b>λ</b> the fidelity to the theme, and for exact sampling
+      <b>τ</b> moves between the optimum (small τ) and the model's own distribution (τ = 1).
+    </p>
+  </section>
 
-    <div class="field method">
-      <span>Yöntem</span>
-      <div class="seg" id="method" role="radiogroup" aria-label="Yöntem"></div>
-    </div>
+  <section class="block">
+    <div class="block-head"><h2>Theme</h2></div>
+    <label class="select-wrap"><span class="sr">Theme</span><select id="theme"></select></label>
+  </section>
 
-    <div class="field">
-      <span>K (ölçü başına nota)</span>
+  <section class="block">
+    <div class="block-head"><h2>Method</h2><span class="sub">hover a card for details</span></div>
+    <div class="tiles" id="method" role="radiogroup" aria-label="Method"></div>
+  </section>
+
+  <section class="block knobs" aria-label="Parameters">
+    <div class="knob">
+      <div class="knob-head"><span class="kl">K</span><span class="kd">notes per measure</span></div>
       <div class="seg" id="k" role="radiogroup" aria-label="K"></div>
     </div>
-
-    <label class="field lam">
-      <span><i class="sym">λ</i> (temaya sadakat) <output id="lamOut"></output></span>
+    <label class="knob lam">
+      <div class="knob-head"><span class="kl">λ</span><span class="kd">fidelity to the theme</span><output id="lamOut"></output></div>
       <input type="range" id="lam" min="0" step="1">
       <span class="ticks" id="lamTicks"></span>
     </label>
-
-    <label class="field tau" id="tauField">
-      <span><i class="sym">τ</i> (sıcaklık, kesin örnekleme) <output id="tauOut"></output></span>
+    <label class="knob tau" id="tauField">
+      <div class="knob-head"><span class="kl">τ</span><span class="kd">temperature (exact sampling)</span><output id="tauOut"></output></div>
       <input type="range" id="tau" min="0" step="1">
       <span class="ticks" id="tauTicks"></span>
     </label>
   </section>
 
-  <section class="player" aria-label="Çalma">
+  <section class="player" aria-label="Playback">
     <div class="buttons">
-      <button id="playTheme" type="button">▶ Tema</button>
-      <button id="playVar" type="button" class="primary">▶ Varyasyon</button>
-      <button id="playBoth" type="button">▶ Tema, sonra varyasyon</button>
-      <button id="stop" type="button">■ Dur</button>
+      <button id="playVar" type="button" class="pill primary"><span class="ico">▶</span>Variation</button>
+      <button id="playTheme" type="button" class="pill light"><span class="ico">▶</span>Theme</button>
+      <button id="playBoth" type="button" class="pill light"><span class="ico">▶</span>Theme, then variation</button>
+      <button id="stop" type="button" class="pill ghost"><span class="ico">■</span>Stop</button>
     </div>
     <div class="settings">
-      <label><input type="checkbox" id="acc"> Eşlik (iskelet, bir oktav aşağıda)</label>
-      <label>Tempo <input type="range" id="tempo" min="50" max="140" step="2" value="88"> <output id="tempoOut"></output></label>
-      <span class="hint">Boşluk: varyasyonu çal / durdur · ← →: λ · ↑ ↓: τ</span>
+      <label class="check"><input type="checkbox" id="acc"><span>Accompaniment <span class="dim">(skeleton, an octave lower)</span></span></label>
+      <label class="tempo">Tempo <input type="range" id="tempo" min="50" max="140" step="2" value="88"> <output id="tempoOut"></output></label>
     </div>
   </section>
 
   <section class="roll" aria-label="Piano roll">
     <div class="legend">
-      <span><i class="sw theme"></i>Tema</span>
-      <span><i class="sw var"></i>Varyasyon</span>
-      <span><i class="sw skel"></i>İskelet notası (güçlü vuruş)</span>
+      <span><i class="sw theme"></i>Theme</span>
+      <span><i class="sw var"></i>Variation</span>
+      <span><i class="sw skel"></i>Skeleton note (strong beat)</span>
       <span class="now" id="nowPlaying"></span>
     </div>
-    <div id="rollWrap"><svg id="rollSvg" role="img" aria-label="Tema ve varyasyonun piano roll'u"></svg></div>
+    <div id="rollWrap"><svg id="rollSvg" role="img" aria-label="Piano roll of the theme and the variation"></svg></div>
+    <p class="hint"><kbd>Space</kbd> play / stop the variation · <kbd>←</kbd> <kbd>→</kbd> λ · <kbd>↑</kbd> <kbd>↓</kbd> τ</p>
   </section>
 
-  <section class="metrics" aria-label="Ölçüler">
-    <div class="card"><span class="label">Amaç değeri J</span><span class="value" id="mJ"></span>
-      <span class="note">M + R + λ·E; yöntemler arası kıyas için (yüksek = iyi)</span></div>
-    <div class="card"><span class="label">Müzikalite</span><span class="value" id="mMus"></span>
-      <span class="note">geçiş başına ortalama log-olasılık · tema: <b id="mMusTheme"></b></span></div>
-    <div class="card"><span class="label">Melody (tema ile)</span><span class="value" id="mMel"></span>
-      <span class="note">3 aralıklık örüntülerin Jaccard benzerliği</span></div>
-    <div class="card"><span class="label">Eşleşme oranı</span><span class="value" id="mMatch"></span>
-      <span class="note">temanın zayıf zamanda başlayan notalarından duyulanlar</span></div>
-    <div class="card"><span class="label">Nota yoğunluğu</span><span class="value" id="mDen"></span>
-      <span class="note">ölçü başına nota · tema: <b id="mDenTheme"></b></span></div>
-    <div class="card"><span class="label">Nota süresi çeşidi</span><span class="value" id="mDu"></span>
-      <span class="note">farklı nota süresi sayısı · tema: <b id="tDu"></b></span></div>
-    <div class="card"><span class="label">Ritim kalıbı / ölçü</span><span class="value" id="mRh"></span>
-      <span class="note">farklı ölçü ritmi / ölçü sayısı · tema: <b id="tRh"></b></span></div>
-    <div class="card"><span class="label">Sıçrama payı</span><span class="value" id="mLp"></span>
-      <span class="note">4 yarım sesten büyük aralıklar · tema: <b id="tLp"></b></span></div>
-    <div class="card"><span class="label">Sus payı</span><span class="value" id="mRs"></span>
-      <span class="note">sus olan tick'ler · tema: <b id="tRs"></b></span></div>
+  <section class="block">
+    <div class="block-head"><h2>Measures</h2><span class="sub">variation, with the theme's own value for reference</span></div>
+    <div class="metrics">
+      <div class="card hl"><span class="label">Objective J</span><span class="value" id="mJ"></span>
+        <span class="note">M + R + λ·E, higher is better; compare methods</span></div>
+      <div class="card"><span class="label">Musicality</span><span class="value" id="mMus"></span>
+        <span class="note">mean log-probability per transition</span><span class="ref">theme <b id="mMusTheme"></b></span></div>
+      <div class="card"><span class="label">Melody similarity</span><span class="value" id="mMel"></span>
+        <span class="note">Jaccard similarity of 3-interval patterns</span></div>
+      <div class="card"><span class="label">Match rate</span><span class="value" id="mMatch"></span>
+        <span class="note">theme notes on weak beats that are kept</span></div>
+      <div class="card"><span class="label">Note density</span><span class="value" id="mDen"></span>
+        <span class="note">notes per measure</span><span class="ref">theme <b id="mDenTheme"></b></span></div>
+      <div class="card"><span class="label">Note values</span><span class="value" id="mDu"></span>
+        <span class="note">distinct note durations</span><span class="ref">theme <b id="tDu"></b></span></div>
+      <div class="card"><span class="label">Rhythms / measure</span><span class="value" id="mRh"></span>
+        <span class="note">distinct measure rhythms per measure</span><span class="ref">theme <b id="tRh"></b></span></div>
+      <div class="card"><span class="label">Leaps</span><span class="value" id="mLp"></span>
+        <span class="note">share of intervals &gt; 4 semitones</span><span class="ref">theme <b id="tLp"></b></span></div>
+      <div class="card"><span class="label">Rests</span><span class="value" id="mRs"></span>
+        <span class="note">share of ticks that are rests</span><span class="ref">theme <b id="tRs"></b></span></div>
+    </div>
   </section>
 
   <footer>
-    <p>Veri: <code>python -m experiments.build_listening</code> ile üretilir (<code>listen/data.js</code>).
-      Ses tarayıcıda basit bir sentezleyiciyle çalınır; MIDI dosyaları için <code>src/render.py</code>.</p>
+    <p>Data generated by <code>python -m experiments.build_listening</code> (<code>listen/data.js</code>).
+      Audio is played by a small synthesizer in the browser; for MIDI files see <code>src/render.py</code>.</p>
   </footer>
 </main>
 
 <div id="missing" hidden>
-  <p><code>listen/data.js</code> bulunamadı. Önce şu komutu çalıştırın:</p>
+  <p><code>listen/data.js</code> was not found. Run this first:</p>
   <pre>python -m experiments.build_listening</pre>
 </div>
 
 <script src="data.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

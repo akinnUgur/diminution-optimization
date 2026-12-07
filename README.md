@@ -1,17 +1,39 @@
 # diminution-optimization
 
-Kısıtlı süsleme varyasyonu (diminution) üretimi — CSE 5013 dönem projesi.
+**Melodic diminution as constrained integer optimization.** CSE 5013 Optimization Theory term project.
 
-Monofonik bir temadan, neural network kullanmadan, süsleme varyasyonu üretilir. Temanın güçlü vuruşlarındaki notalar (iskelet) korunur, aradaki tick'ler optimizasyonla (DP / Viterbi, sayaçlı DP, ILP) doldurulur. Ayrıntılı formülasyon: [docs/formulasyon.md](docs/formulasyon.md).
+A monophonic theme is turned into an ornamented variation, the way classical variations fill the space
+between a theme's notes with shorter ones. No neural network is involved: the notes on the theme's strong
+beats (the *skeleton*) are kept, and every tick in between is filled by optimization. Three exact methods
+are used: a Viterbi DP, a counter DP and an ILP (OR-Tools / SCIP). Exact constrained sampling is added on
+the same lattice.
 
-## Gereksinimler
+![Graphical abstract](figures/graphical_abstract.png)
 
-- **Python 3.11 veya üstü** (3.11, 3.12, 3.13 desteklenir)
+- **Paper** (IEEE conference format, 8 pages): [paper/main.pdf](paper/main.pdf)
+- **Listening page**: [listen/index.html](listen/index.html) (open it locally, see [below](#listening-page))
+- Detailed formulation and implementation notes (in Turkish): [docs/formulasyon.md](docs/formulasyon.md),
+  [docs/uygulama_notlari.md](docs/uygulama_notlari.md)
+
+### Main results
+
+- The counter DP and the ILP return the same optimum in all 560 test cases; the DP is about 12× faster.
+- The LP relaxation is integral in 238 of 240 instances (at most 2 branch-and-bound nodes), even with the
+  side constraints.
+- The certified optimum is monotonous: one note value, and nearly the same rhythm in every measure. The
+  objective rewards the most typical melody.
+- Exact sampling from p ∝ exp(J/τ) solves the entropy-regularized problem exactly. At τ = 1 its melodies come
+  close to the themes' variety, at about a third of the loss of the usual locally normalized sampler.
+
+## Requirements
+
+- **Python 3.11 or newer** (3.11, 3.12 and 3.13 are supported)
 - git
 
-Ek veri indirmeye gerek yok: kullanılan korpus (Essen halk şarkıları, Bach koralleri) music21 paketiyle birlikte gelir. ILP çözücüsü (SCIP) OR-Tools paketinin içindedir.
+No extra download is needed. The corpus (Essen folk songs, Bach chorales) ships with the music21 package,
+and the ILP solver (SCIP) is included in OR-Tools.
 
-## Kurulum
+## Installation
 
 ### Windows (PowerShell)
 
@@ -24,7 +46,8 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-> PowerShell betik çalıştırmaya izin vermezse: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` ya da aktive etmeden doğrudan `.\.venv\Scripts\python.exe -m pytest` kullanın.
+> If PowerShell does not allow running scripts, use `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`,
+> or skip activation and call `.\.venv\Scripts\python.exe -m pytest` directly.
 
 ### Linux / macOS
 
@@ -37,63 +60,73 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-## Testler
+## Tests
 
 ```bash
 python -m pytest
 ```
 
-Yaklaşık 2 dakika sürer. Bütün testlerin geçmesi gerekir. Kapsam:
+This takes about 2 minutes, and all tests must pass. They cover:
 
-- ortam (Python sürümü, bağımlılıklar, SCIP çözücüsü, music21 korpusu)
-- veri işleme (anacrusis hizalama, bağlar, tablolar)
-- Melody metriği
-- spec bölüm 6'daki doğrulamalar: DP = ILP, kaba kuvvet, bağımsız kısıt denetleyici, bağımsız puan denetleyici, greedy/örnekler ≤ DP
+- the environment (Python version, dependencies, the SCIP solver, the music21 corpus);
+- data processing (pick-up alignment, ties, tables);
+- the melody similarity metric;
+- correctness:
+  - DP = ILP and brute force;
+  - an independent constraint checker and an independent score checker;
+  - greedy and samples ≤ DP;
+  - exact sampling: a chi-square test against enumeration, and log Z.
 
-Çıktıdaki **160 "skipped" test normaldir:** bunlar her test temasında tam DP = ILP kontrolü yapan yavaş testlerdir. İki yolla çalıştırılabilir:
+The **160 "skipped" tests are expected.** They are slow tests that check DP = ILP on every test theme.
+There are two ways to run them:
 
 ```bash
-python -m experiments.verify_dp_ilp          # paralel, ~5-10 dk, sonuç: results/verify_dp_ilp_lam0.csv
-python -m pytest --runslow                   # aynı kontrol, sıralı, ~5 dk
+python -m experiments.verify_dp_ilp          # parallel, ~5-10 min, output: results/verify_dp_ilp_lam0.csv
+python -m pytest --runslow                   # the same check, sequential, ~5 min
 ```
 
-## Veri
+## Data
 
-İşlenmiş veri repoda hazır gelir (`data/processed/tables.json`, `data/processed/themes.json`, `results/data_stats.csv`), korpusu yeniden işlemek gerekmez. Baştan üretmek için (birkaç dakika sürer):
+The processed data ship with the repository, so the corpus does not have to be processed again:
+`data/processed/tables.json`, `data/processed/themes.json` and `results/data_stats.csv`. To rebuild them
+from scratch (a few minutes):
 
 ```bash
 python -m src.data
 ```
 
-## Deneyler
+## Experiments
 
-Her deney `results/` altına ham CSV, `figures/` altına grafik yazar. Sonuçlar repoda hazır gelir.
+Each experiment writes raw CSV files to `results/` and figures to `figures/`. All results ship with the
+repository.
 
 ```bash
-python -m experiments.e0_ablation    # E0: G1 olmadan nota yoğunluğu (~10 sn)
-python -m experiments.e1_lambda      # E1: λ taraması (~15 sn; --midi ile out/e1/ altına örnek MIDI)
-python -m experiments.e1_lambda --match sounding   # E'nin ilk tanımıyla (ablasyon): results/e1_v1/, figures/e1_v1_*.png
-python -m experiments.e2_methods     # E2: yöntem kıyası, 320 durum, 5 tekrar (~1 sa; tablo: results/e2_table.md)
-python -m experiments.e3_scaling     # E3: ölçeklenme, DP vs ILP, uzunluk ve perde aralığı (~40 dk; tablo: results/e3_table.md)
-python -m experiments.e4_style       # E4: stil testi, Essen tabloları Bach sopranolarında (~10 sn; tablo: results/e4_table.md)
-python -m experiments.e5_showcase    # E5: vitrin, Twinkle Twinkle (MIDI: results/e5_midi/, şekil: figures/e5_twinkle.png)
-python -m experiments.e6_tau         # E6: kesin örneklemede sıcaklık τ taraması (~20 sn; tablo: results/e6_table.md)
+python -m experiments.e0_ablation    # E0: note density without G1 (~10 s)
+python -m experiments.e1_lambda      # E1: λ sweep (~15 s; --midi writes example MIDI to out/e1/)
+python -m experiments.e1_lambda --match sounding   # with the first definition of E (ablation): results/e1_v1/, figures/e1_v1_*.png
+python -m experiments.e2_methods     # E2: method comparison, 320 cases, 5 repeats (~1 h; table: results/e2_table.md)
+python -m experiments.e3_scaling     # E3: scaling of DP vs ILP in length and pitch range (~40 min; table: results/e3_table.md)
+python -m experiments.e4_style       # E4: style test, Essen tables on Bach sopranos (~10 s; table: results/e4_table.md)
+python -m experiments.e5_showcase    # E5: showcase, Twinkle Twinkle (MIDI: results/e5_midi/, figure: figures/e5_twinkle.png)
+python -m experiments.e6_tau         # E6: temperature sweep of exact sampling (~20 s; table: results/e6_table.md)
 ```
 
-E2 ve E3 süre ölçtüğü için makinede başka hiçbir iş çalışmıyorken ve tek başına çalıştırılmalı.
+E2 and E3 measure running times, so run each one on its own on an otherwise idle machine.
 
-## Makale ve grafik özet
+## Paper and graphical abstract
 
-- Makale (IEEE konferans formatı, 8 sayfa): [paper/main.pdf](paper/main.pdf), kaynak dosyaları `paper/` altında (`main.tex`, `sections/`, `refs.bib`, `figures/`).
-- Grafik özet: [figures/graphical_abstract.png](figures/graphical_abstract.png)
+- Paper: [paper/main.pdf](paper/main.pdf). The sources are in `paper/` (`main.tex`, `sections/`,
+  `refs.bib`, `figures/`).
+- Graphical abstract: [figures/graphical_abstract.png](figures/graphical_abstract.png)
 
-Makaledeki her sayı ve şekil yukarıdaki deney scriptlerinin çıktısıdır (`results/`, `figures/`). Grafik özeti yeniden üretmek için (E6 sonuçlarını okur, birkaç saniye):
+Every number and figure in the paper is produced by the experiment scripts above (`results/`, `figures/`).
+To rebuild the graphical abstract (it reads the E6 results; a few seconds):
 
 ```bash
 python -m experiments.graphical_abstract
 ```
 
-Makaleyi derlemek için (pdfLaTeX + BibTeX, ör. MiKTeX ya da TeX Live), `paper/` klasöründe:
+To compile the paper, use pdfLaTeX + BibTeX (for example MiKTeX or TeX Live). Run these commands in `paper/`:
 
 ```bash
 pdflatex main.tex
@@ -102,19 +135,32 @@ pdflatex main.tex
 pdflatex main.tex
 ```
 
-Makaledeki şekiller `figures/` altındaki dosyaların kopyasıdır (`paper/figures/`); bir deneyi yeniden çalıştırırsanız ilgili PNG'yi oraya da kopyalayın.
+The figures in `paper/figures/` are copies of the files in `figures/`. If you rerun an experiment, copy the
+new PNG there as well.
 
-## Dinleme sayfası
+## Listening page
 
-`listen/index.html` dosyasını tarayıcıda açın (çift tıklamak yeterli, sunucu ya da internet gerekmez). Tema ile varyasyonu dinleyebilir, yöntem (DP, kesin örnekleme, greedy, yerel normalizasyonlu örnekleme, rastgele, DP-yerel), K, λ ve kesin örneklemede sıcaklık τ seçebilir, çeşitlilik ölçülerini temanınkilerle kıyaslayabilir, piano roll'da izleyebilirsiniz. Ses tarayıcıda basit bir sentezleyiciyle çalınır.
+Clone the repository and open `listen/index.html` in a browser. Double-clicking is enough: no server and no
+internet connection are needed. GitHub only shows the file's source, not the page.
 
-Sayfanın verisi (`listen/data.js`) repoda hazır gelir. Baştan üretmek için (12 çekirdekte ~5 dk):
+On the page you can:
+
+- listen to the theme and the variation;
+- choose the method: counter DP, exact sampling, greedy, locally normalized sampling, uniform random, or
+  DP-local;
+- set K, λ and, for exact sampling, the temperature τ;
+- follow the notes on a piano roll;
+- compare the variety measures with the theme's.
+
+The sound comes from a small synthesizer in the browser.
+
+The page's data (`listen/data.js`) ship with the repository. To rebuild them (~5 min on 12 cores):
 
 ```bash
 python -m experiments.build_listening
 ```
 
-## Kullanım örneği
+## Usage example
 
 ```python
 from src.data import load_themes
@@ -124,39 +170,39 @@ from src.dp import solve_dp
 from src.ilp import solve_ilp
 from src.render import write_midi, piano_roll
 
-theme = load_themes("essen_test")[0]            # 40 Essen test temasından biri
+theme = load_themes("essen_test")[0]            # one of the 40 Essen test themes
 prob = Problem(theme, Tables.load(), Config(K=8, lam=-1.0))
-sol = solve_dp(prob)                             # sayaçlı DP (kesin)
-print(sol.score, solve_ilp(prob).score)          # ILP aynı optimumu verir
+sol = solve_dp(prob)                             # counter DP (exact)
+print(sol.score, solve_ilp(prob).score)          # the ILP gives the same optimum
 from src.sampling import sample_exact
-samples = sample_exact(prob, tau=1.0, n=10)      # kesin örnekleme; tau küçüldükçe optimuma yaklaşır
-mel = prob.decode(sol.states)                    # [(midi_perde, "ON"|"HOLD"|"REST"), ...]
+samples = sample_exact(prob, tau=1.0, n=10)      # exact sampling; approaches the optimum as tau -> 0
+mel = prob.decode(sol.states)                    # [(midi_pitch, "ON"|"HOLD"|"REST"), ...]
 write_midi(mel, theme, "out/variation.mid", accompaniment=True)
 piano_roll(theme, mel, "out/variation.png")
 ```
 
-## Repo yapısı
+## Repository layout
 
 ```
 src/
-  config.py      # sabitler, seed, yollar
-  data.py        # korpus okuma, filtreler, transpozisyon, ızgara, bölme
-  tables.py      # perde bigram (majör/minör) + ritim tablosu
-  model.py       # P, S, iskelet, geçiş/düğüm puanları, kısıtlar
-  dp.py          # DP-yerel (Viterbi), sayaçlı DP
-  ilp.py         # OR-Tools / SCIP modeli
-  baselines.py   # ulaşılabilirlik tablosu, greedy, rastgele, yerel normalizasyonlu (yaklaşık) örnekleme
-  sampling.py    # kesin kısıtlı örnekleme (sıcaklık τ), sayaçlı DP kafesi üzerinde
-  timing.py      # süre ölçümü (duvar saati + CPU), Windows güç kısıtlamasını kapatma
-  metrics.py     # Melody benzerliği, müzikalite, eşleşme, çeşitlilik ölçüleri, kısıt/puan denetleyici
-  render.py      # MIDI, eşlik, piano roll
-  showcase.py    # elle girilmiş vitrin temaları (Twinkle Twinkle = Mozart K. 265 teması)
-listen/          # dinleme sayfası (index.html, data.js)
-experiments/     # deney scriptleri (verify_dp_ilp.py, e0_ablation.py … e6_tau.py, build_listening.py, graphical_abstract.py)
-tests/           # pytest testleri
-data/processed/  # işlenmiş veri (tablolar, test temaları)
-results/         # ham sonuçlar (CSV)
-figures/         # makale grafikleri
-paper/           # makale (main.tex, sections/, refs.bib, figures/, main.pdf)
-docs/            # formulasyon.md (spec), uygulama_notlari.md
+  config.py      # constants, seed, paths
+  data.py        # corpus reading, filters, transposition, grid, train/test split
+  tables.py      # pitch bigram (major/minor) and rhythm tables
+  model.py       # P, S, skeleton, transition/node scores, constraints
+  dp.py          # DP-local (Viterbi), counter DP
+  ilp.py         # OR-Tools / SCIP model
+  baselines.py   # reachability table, greedy, uniform, locally normalized (approximate) sampling
+  sampling.py    # exact constrained sampling (temperature τ) on the counter-DP lattice
+  timing.py      # timing (wall clock + CPU), switching off Windows power throttling
+  metrics.py     # melody similarity, musicality, match rate, variety, constraint/score checkers
+  render.py      # MIDI, accompaniment, piano roll
+  showcase.py    # hand-entered showcase themes (Twinkle Twinkle = the theme of Mozart's K. 265)
+listen/          # listening page (index.html, app.js, style.css, data.js)
+experiments/     # experiment scripts (verify_dp_ilp.py, e0_ablation.py … e6_tau.py, build_listening.py, graphical_abstract.py)
+tests/           # pytest tests
+data/processed/  # processed data (tables, test themes)
+results/         # raw results (CSV)
+figures/         # figures
+paper/           # paper (main.tex, sections/, refs.bib, figures/, main.pdf)
+docs/            # formulasyon.md (spec), uygulama_notlari.md (in Turkish)
 ```

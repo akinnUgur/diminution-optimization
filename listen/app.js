@@ -38,7 +38,7 @@
     const o = document.createElement("option");
     o.value = i;
     const name = t.title ? `${t.title} (${t.id})` : t.id;
-    o.textContent = `${name} · ${t.mode === "major" ? "majör" : "minör"} · ${t.measures} ölçü`;
+    o.textContent = `${name} · ${t.mode} · ${t.measures} measures`;
     sel.appendChild(o);
   });
   sel.addEventListener("change", () => { state.theme = +sel.value; update(); });
@@ -57,11 +57,33 @@
     return () => container.querySelectorAll("button").forEach((b) =>
       b.setAttribute("aria-checked", String(b.dataset.value === String(get()))));
   }
-  const shortName = { dp: "DP", exact: "Kesin örnekleme", greedy: "Greedy", localnorm: "Yerel norm. (yaklaşık)",
-    uniform: "Rastgele", local: "DP-yerel" };
-  const refreshMethod = segmented($("method"), Object.keys(D.methods).map((m) => [m, shortName[m] || m]),
-    () => state.method, (v) => { state.method = v; });
-  $("method").querySelectorAll("button").forEach((b) => { b.title = D.methods[b.dataset.value]; });
+  const shortName = { dp: "Counter DP", exact: "Exact sampling", greedy: "Greedy", localnorm: "Locally normalized",
+    uniform: "Uniform random", local: "DP-local" };
+  const tileInfo = {
+    dp: ["optimal", "The single best melody under the model, with exactly K notes per measure.", "J*"],
+    exact: ["one sample", "Drawn exactly from p ∝ exp(J/τ) over all feasible melodies.", "τ"],
+    greedy: ["heuristic", "Takes the best-scoring next step at every tick.", "→"],
+    localnorm: ["best of 100", "The usual way of sampling a Markov model under constraints; approximate.", "≈"],
+    uniform: ["best of 100", "Random feasible melodies; a lower reference.", "?"],
+    local: ["ablation", "Viterbi without the note count G1, so it barely ornaments.", "∅"],
+  };
+  const methodBox = $("method");
+  Object.keys(D.methods).forEach((m) => {
+    const [tag, desc, glyph] = tileInfo[m] || ["", D.methods[m], ""];
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `tile ${m}`;
+    b.setAttribute("role", "radio");
+    b.dataset.value = m;
+    b.title = D.methods[m];
+    b.innerHTML = `<span class="tag">${tag}</span><span class="tn">${shortName[m] || m}</span>`
+      + `<span class="td">${desc}</span><span class="glyph" aria-hidden="true">${glyph}</span>`;
+    b.addEventListener("click", () => { state.method = m; update(); });
+    methodBox.appendChild(b);
+  });
+  const refreshMethod = () => methodBox.querySelectorAll(".tile").forEach((b) =>
+    b.setAttribute("aria-checked", String(b.dataset.value === state.method)));
+  const fill = (r) => r.style.setProperty("--p", `${(100 * (r.value - r.min)) / ((r.max - r.min) || 1)}%`);
   const refreshK = segmented($("k"), D.ks.map((k) => [String(k), String(k)]),
     () => String(state.K), (v) => { state.K = +v; });
 
@@ -80,8 +102,9 @@
 
   const tempo = $("tempo");
   tempo.value = state.tempo;
-  tempo.addEventListener("input", () => { state.tempo = +tempo.value; $("tempoOut").textContent = `${state.tempo} BPM`; });
+  tempo.addEventListener("input", () => { state.tempo = +tempo.value; fill(tempo); $("tempoOut").textContent = `${state.tempo} BPM`; });
   $("tempoOut").textContent = `${state.tempo} BPM`;
+  fill(tempo);
   $("acc").addEventListener("change", (e) => { state.acc = e.target.checked; });
 
   // ---------------------------------------------------------------- piano roll
@@ -157,11 +180,13 @@
     $("k").querySelectorAll("button").forEach((b) => { b.disabled = state.method === "local"; });
     $("lamOut").textContent = fmt(lamValue());
     lam.value = state.lam;
+    fill(lam);
     const exact = state.method === "exact";
     tau.disabled = !exact;
     $("tauField").setAttribute("aria-disabled", String(!exact));
     $("tauOut").textContent = exact ? fmt(tauValue()) : "";
     tau.value = state.tau;
+    fill(tau);
     const t = theme(), v = variation();
     const show = (id, val, digits) => { $(id).textContent = val == null || Number.isNaN(val) ? "–" : val.toFixed(digits); };
     show("mJ", v && v.m.J, 1);
@@ -271,9 +296,9 @@
     const v = variation();
     const tauPart = state.method === "exact" ? `, τ=${fmt(tauValue())}` : "";
     return v ? { notes: v.n, layer: "var",
-      label: `Varyasyon (${shortName[state.method]}, K=${state.K}, λ=${fmt(lamValue())}${tauPart})` } : null;
+      label: `Variation (${shortName[state.method]}, K=${state.K}, λ=${fmt(lamValue())}${tauPart})` } : null;
   };
-  const themePart = () => ({ notes: theme().theme, layer: "theme", label: "Tema" });
+  const themePart = () => ({ notes: theme().theme, layer: "theme", label: "Theme" });
   $("playTheme").addEventListener("click", () => play([themePart()]));
   $("playVar").addEventListener("click", () => { const p = varPart(); if (p) play([p]); });
   $("playBoth").addEventListener("click", () => { const p = varPart(); if (p) play([{ ...themePart(), gap: Q / 2 }, p]); });
