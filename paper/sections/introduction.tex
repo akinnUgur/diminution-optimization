@@ -1,0 +1,53 @@
+\section{Introduction}
+\label{sec:intro}
+
+A variation on a theme keeps something recognizable of the theme and changes the
+rest. One of the oldest variation techniques is \emph{diminution}: the main notes
+of the melody stay on the strong beats, and the time between them is filled with
+shorter notes. The first of Mozart's twelve variations on ``Ah, vous dirai-je,
+Maman'' (K.~265), the tune known as ``Twinkle, Twinkle, Little Star'', is a
+familiar example: the right hand turns the theme into running sixteenth notes.
+
+Generating such a variation automatically is a \emph{constrained sequence
+generation} problem. The output must satisfy hard structural requirements: the
+skeleton notes stay on their beats, every measure contains a prescribed number of
+notes, and leaps are bounded. Among the sequences that satisfy them, the output
+should be as plausible as possible under a statistical model of melodies. The
+same pattern appears wherever a learned model has to be steered by rules.
+
+Neural music generators produce fluent output, but they give no guarantee that
+hard constraints hold, and no measure of how far an output is from the best one
+the model allows~\cite{herremans2017taxonomy}. Writing the task as an
+optimization problem provides both: every output is provably feasible, and the
+exact optimum is a reference against which any heuristic can be measured. It
+also makes it possible to ask what the model's best answer actually looks like.
+
+This paper models diminution as a 0--1 integer program and solves it exactly.
+Its contributions are:
+\begin{itemize}
+  \item \emph{A formulation} on a time-expanded state graph with one node per
+  pitch and note state (new note, hold, rest) at every sixteenth. The objective
+  sums log-probabilities of pitch transitions and metric positions, plus a
+  fidelity term with weight~$\lambda$. Without global constraints this is a
+  longest-path problem on a directed acyclic graph whose LP relaxation is
+  integral; the note-count requirement adds one side constraint per measure.
+  \item \emph{Two exact methods} that use this structure: a dynamic program
+  over states augmented with per-measure counters, and an integer linear
+  program (ILP) solved with SCIP. Both return the same optimum in all 560 test
+  cases, and the dynamic program is about 12 times faster. The LP relaxation
+  stays integral in 238 of 240 instances even with the side constraints, so the
+  ILP's cost comes from the size of the model, not from branching.
+  \item \emph{A critical evaluation of the optimum.} Greedy and sampling
+  baselines fall far short of the optimal score, but the optimum itself is
+  monotonous: a single note value and almost the same rhythm in every measure,
+  while the themes use 3.75 distinct note values on average. Raising the
+  fidelity weight does not change this.
+  \item \emph{Exact constrained sampling.} Replacing max by log-sum-exp in the
+  same dynamic program draws samples exactly from
+  $p_\tau(x) \propto \exp(J(x)/\tau)$ over the feasible melodies, which is the
+  optimal solution of the entropy-regularized problem. The temperature $\tau$
+  trades score for variety. At $\tau = 1$ the samples come much closer to the
+  themes' variety than the optimum does, and the best of 100 exact samples
+  scores higher than the best of 100 locally normalized samples in all 320
+  test cases.
+\end{itemize}

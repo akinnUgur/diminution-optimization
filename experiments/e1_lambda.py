@@ -7,6 +7,11 @@ Per solution (spec section 7):
     match_rate    E / max E: share of the ticks E counts on which the variation sounds the theme's pitch
 Diagnostics (not in the spec, to explain the curves):
     melody_sim_merged  Melody after merging consecutive repeated pitches in both melodies
+Variety (metrics.variety; the summary's "theme" row gives the themes' own values):
+    n_durations        distinct note durations
+    rhythm_patterns    distinct onset patterns per measure (1/8 = one rhythm for all 8 measures)
+    big_leap_share     share of intervals > 4 semitones
+    mean_interval      mean |interval|, semitones
     repeat_share       share of pitch transitions that repeat the previous pitch
 
 Two definitions of E (spec 3.3), chosen with --match:
@@ -42,7 +47,7 @@ from src.tables import Tables
 
 LAMBDAS = (-3, -2, -1, -0.5, 0, 0.5, 1, 2, 3)
 TOL = 1e-6
-METRICS = ("melody_sim", "melody_sim_merged", "musicality", "match_rate", "repeat_share")
+METRICS = ("melody_sim", "melody_sim_merged", "musicality", "match_rate") + metrics.VARIETY
 
 C_MAIN, C_ALT, C_REF = "#257de0", "#f47230", "#8c8c8c"
 INK, INK2 = "#191919", "#666666"
@@ -64,13 +69,13 @@ def evaluate(mel, theme: Theme, tab: Tables, match: str = "onset") -> dict:
             "melody_sim_merged": metrics.melody_similarity(merge_repeats(var), merge_repeats(th)),
             "musicality": metrics.musicality(mel, tab, theme.mode),
             "match_rate": metrics.match_rate(mel, theme, match=match),
-            "repeat_share": repeat_share(var)}
+            **metrics.variety(mel)}
 
 
 def theme_reference(theme: Theme, tab: Tables) -> dict:
-    """The theme's own values: musicality under the same tables, repeat share."""
-    mel = [(p, "ON") for p in theme.pitches()]
-    return {"musicality": metrics.musicality(mel, tab, theme.mode), "repeat_share": repeat_share(theme.pitches())}
+    """The theme's own values: musicality under the same tables and the variety metrics."""
+    mel = metrics.theme_melody(theme)
+    return {"musicality": metrics.musicality(mel, tab, theme.mode), **metrics.variety(mel)}
 
 
 def run_theme(theme: Theme, K: int, lambdas=LAMBDAS, tab: Tables | None = None,
@@ -244,9 +249,13 @@ def metrics_figure(summary: list[dict], K: int, path: Path, match: str = "onset"
         ("musicality (log-prob / transition)", [("musicality", "variation", C_MAIN)], "musicality"),
         (MATCH_TITLE[match], [("match_rate", "variation", C_MAIN)], None),
         ("repeated-pitch transitions", [("repeat_share", "variation", C_MAIN)], "repeat_share"),
+        ("distinct note durations", [("n_durations", "variation", C_MAIN)], "n_durations"),
+        ("distinct rhythms per measure", [("rhythm_patterns", "variation", C_MAIN)], "rhythm_patterns"),
+        ("leaps > 4 semitones (share)", [("big_leap_share", "variation", C_MAIN)], "big_leap_share"),
+        ("mean |interval|, semitones", [("mean_interval", "variation", C_MAIN)], "mean_interval"),
     ]
-    fig, axes = plt.subplots(1, 4, figsize=(13, 3.2))
-    for ax, (title, series, ref_key) in zip(axes, panels):
+    fig, axes = plt.subplots(2, 4, figsize=(13, 6.2))
+    for ax, (title, series, ref_key) in zip(axes.flat, panels):
         for key, label, color in series:
             m = np.array([s[f"{key}_mean"] for s in lam_rows])
             sd = np.array([s[f"{key}_std"] for s in lam_rows])

@@ -1,0 +1,27 @@
+% Abstract as a heading like the sections (IEEEtran's default runs "Abstract--" into the text).
+\section*{Abstract}
+{\small\bfseries
+Melodic diminution fills the space between the notes of a theme with shorter
+notes, as in classical variations. We formulate it as a binary integer linear
+program on a sixteenth-note grid: each tick takes a pitch and one of three
+states (note start, hold or rest), the theme's notes on strong beats are fixed,
+and every measure must contain exactly $K$ note onsets. The objective adds the
+log-probabilities of a pitch bigram model and a rhythm model estimated from
+8{,}474 folk songs, and a weighted reward for keeping the theme's other notes.
+Without the note count the problem is a longest path in a layered graph with a
+totally unimodular constraint matrix; with it, it becomes a resource-constrained
+longest path problem. We solve it exactly with a counter dynamic program and,
+independently, with an ILP solver (SCIP). The two agree in all 560 test cases,
+and the DP is about 12 times faster; the LP relaxation is integral in 238 of 240
+instances, so the solver hardly branches. The certified optimum, however, is
+monotonous: one note value and nearly the same rhythm in every measure, because
+the objective rewards typicality. We therefore also sample exactly from the
+Boltzmann distribution over feasible melodies, which solves an
+entropy-regularized version of the problem. At temperature 1 the samples come
+close to the variety of the themes at about a third of the loss of the usual
+locally normalized sampler.\par}
+
+\begin{IEEEkeywords}
+integer linear programming, dynamic programming, resource-constrained shortest
+path, constrained sampling, algorithmic composition, music generation
+\end{IEEEkeywords}

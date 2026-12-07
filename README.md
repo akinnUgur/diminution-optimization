@@ -54,7 +54,7 @@ Yaklaşık 2 dakika sürer. Bütün testlerin geçmesi gerekir. Kapsam:
 
 ```bash
 python -m experiments.verify_dp_ilp          # paralel, ~5-10 dk, sonuç: results/verify_dp_ilp_lam0.csv
-python -m pytest --runslow                   # aynı kontrol, sıralı, daha uzun
+python -m pytest --runslow                   # aynı kontrol, sıralı, ~5 dk
 ```
 
 ## Veri
@@ -73,6 +73,45 @@ Her deney `results/` altına ham CSV, `figures/` altına grafik yazar. Sonuçlar
 python -m experiments.e0_ablation    # E0: G1 olmadan nota yoğunluğu (~10 sn)
 python -m experiments.e1_lambda      # E1: λ taraması (~15 sn; --midi ile out/e1/ altına örnek MIDI)
 python -m experiments.e1_lambda --match sounding   # E'nin ilk tanımıyla (ablasyon): results/e1_v1/, figures/e1_v1_*.png
+python -m experiments.e2_methods     # E2: yöntem kıyası, 320 durum, 5 tekrar (~1 sa; tablo: results/e2_table.md)
+python -m experiments.e3_scaling     # E3: ölçeklenme, DP vs ILP, uzunluk ve perde aralığı (~40 dk; tablo: results/e3_table.md)
+python -m experiments.e4_style       # E4: stil testi, Essen tabloları Bach sopranolarında (~10 sn; tablo: results/e4_table.md)
+python -m experiments.e5_showcase    # E5: vitrin, Twinkle Twinkle (MIDI: results/e5_midi/, şekil: figures/e5_twinkle.png)
+python -m experiments.e6_tau         # E6: kesin örneklemede sıcaklık τ taraması (~20 sn; tablo: results/e6_table.md)
+```
+
+E2 ve E3 süre ölçtüğü için makinede başka hiçbir iş çalışmıyorken ve tek başına çalıştırılmalı.
+
+## Makale ve grafik özet
+
+- Makale (IEEE konferans formatı, 8 sayfa): [paper/main.pdf](paper/main.pdf), kaynak dosyaları `paper/` altında (`main.tex`, `sections/`, `refs.bib`, `figures/`).
+- Grafik özet: [figures/graphical_abstract.png](figures/graphical_abstract.png)
+
+Makaledeki her sayı ve şekil yukarıdaki deney scriptlerinin çıktısıdır (`results/`, `figures/`). Grafik özeti yeniden üretmek için (E6 sonuçlarını okur, birkaç saniye):
+
+```bash
+python -m experiments.graphical_abstract
+```
+
+Makaleyi derlemek için (pdfLaTeX + BibTeX, ör. MiKTeX ya da TeX Live), `paper/` klasöründe:
+
+```bash
+pdflatex main.tex
+bibtex main
+pdflatex main.tex
+pdflatex main.tex
+```
+
+Makaledeki şekiller `figures/` altındaki dosyaların kopyasıdır (`paper/figures/`); bir deneyi yeniden çalıştırırsanız ilgili PNG'yi oraya da kopyalayın.
+
+## Dinleme sayfası
+
+`listen/index.html` dosyasını tarayıcıda açın (çift tıklamak yeterli, sunucu ya da internet gerekmez). Tema ile varyasyonu dinleyebilir, yöntem (DP, kesin örnekleme, greedy, yerel normalizasyonlu örnekleme, rastgele, DP-yerel), K, λ ve kesin örneklemede sıcaklık τ seçebilir, çeşitlilik ölçülerini temanınkilerle kıyaslayabilir, piano roll'da izleyebilirsiniz. Ses tarayıcıda basit bir sentezleyiciyle çalınır.
+
+Sayfanın verisi (`listen/data.js`) repoda hazır gelir. Baştan üretmek için (12 çekirdekte ~5 dk):
+
+```bash
+python -m experiments.build_listening
 ```
 
 ## Kullanım örneği
@@ -89,6 +128,8 @@ theme = load_themes("essen_test")[0]            # 40 Essen test temasından biri
 prob = Problem(theme, Tables.load(), Config(K=8, lam=-1.0))
 sol = solve_dp(prob)                             # sayaçlı DP (kesin)
 print(sol.score, solve_ilp(prob).score)          # ILP aynı optimumu verir
+from src.sampling import sample_exact
+samples = sample_exact(prob, tau=1.0, n=10)      # kesin örnekleme; tau küçüldükçe optimuma yaklaşır
 mel = prob.decode(sol.states)                    # [(midi_perde, "ON"|"HOLD"|"REST"), ...]
 write_midi(mel, theme, "out/variation.mid", accompaniment=True)
 piano_roll(theme, mel, "out/variation.png")
@@ -104,14 +145,18 @@ src/
   model.py       # P, S, iskelet, geçiş/düğüm puanları, kısıtlar
   dp.py          # DP-yerel (Viterbi), sayaçlı DP
   ilp.py         # OR-Tools / SCIP modeli
-  baselines.py   # ulaşılabilirlik tablosu, greedy, rastgele, Markov örnekleme
-  metrics.py     # Melody benzerliği, müzikalite, eşleşme, kısıt/puan denetleyici
+  baselines.py   # ulaşılabilirlik tablosu, greedy, rastgele, yerel normalizasyonlu (yaklaşık) örnekleme
+  sampling.py    # kesin kısıtlı örnekleme (sıcaklık τ), sayaçlı DP kafesi üzerinde
+  timing.py      # süre ölçümü (duvar saati + CPU), Windows güç kısıtlamasını kapatma
+  metrics.py     # Melody benzerliği, müzikalite, eşleşme, çeşitlilik ölçüleri, kısıt/puan denetleyici
   render.py      # MIDI, eşlik, piano roll
-experiments/     # deney scriptleri (verify_dp_ilp.py, e0_ablation.py, e1_lambda.py; E2–E5)
+  showcase.py    # elle girilmiş vitrin temaları (Twinkle Twinkle = Mozart K. 265 teması)
+listen/          # dinleme sayfası (index.html, data.js)
+experiments/     # deney scriptleri (verify_dp_ilp.py, e0_ablation.py … e6_tau.py, build_listening.py, graphical_abstract.py)
 tests/           # pytest testleri
 data/processed/  # işlenmiş veri (tablolar, test temaları)
 results/         # ham sonuçlar (CSV)
 figures/         # makale grafikleri
-paper/           # makale
+paper/           # makale (main.tex, sections/, refs.bib, figures/, main.pdf)
 docs/            # formulasyon.md (spec), uygulama_notlari.md
 ```

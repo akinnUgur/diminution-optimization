@@ -1,0 +1,43 @@
+\section{Conclusion and Limitations}
+\label{sec:conclusion}
+
+We wrote melodic diminution as a binary integer program over a layered graph of
+pitch and note states. Without the note-count constraint it is a longest path
+problem with an integral LP relaxation; with it, it is a resource-constrained
+longest path problem. A counter DP that follows this structure solved every
+instance exactly, matched an ILP solved with SCIP in all 560 test cases, and was
+about 12 times faster. The side constraints did not make the ILP hard in
+practice: its LP relaxation was integral in 238 of 240 instances. The certified
+optimum, however, is monotonous, because the objective rewards the most typical
+melody. Exact constrained sampling solves an entropy-regularized version of the
+same problem exactly; at $\tau = 1$ its melodies come close to the themes in all
+five variety measures, at about a third of the loss of the usual locally
+normalized sampler.
+
+The work has clear limitations.
+\begin{itemize}
+  \item \emph{The objective.} A pitch bigram and a per-tick rhythm model know
+  nothing about phrases, harmony or motifs, and they reward typicality, not
+  interest. Holding a note and resting score the same, so all samplers rest
+  about four times as often as the themes. A separate rest probability estimated
+  from the corpus would remove this tie.
+  \item \emph{A fixed note count.} Real variations are dense in some measures
+  and calm in others, but G1 forces exactly $K$ notes into every measure. A range
+  $K_{\min} \le \sum \le K_{\max}$ per measure, or one budget for the whole
+  melody, keeps the same counter DP and ILP structure. Limits on repeated pitches
+  or a minimum number of note values could be added as further counters.
+  \item \emph{Evaluation.} Musical quality is judged only by statistics against
+  the themes; there is no listening study. The melody similarity metric is
+  structurally low for dense diminutions, and Mozart's own variations of K.~265
+  are not in the corpus, so the showcase could not be compared with them.
+  \item \emph{Scope.} The model is monophonic, in 4/4 time on a sixteenth-note
+  grid, and trained on folk songs. All times come from one laptop and a Python
+  implementation, so only the ratios, not the absolute times, should be read as
+  general.
+\end{itemize}
+
+Within these limits, the project shows where optimization helps in a creative
+task and where it does not. It guarantees the constraints and certifies what the
+model prefers, and it is the right tool for checking a model. A good melody,
+however, is not the most probable one, and the entropy-regularized problem,
+solved exactly by sampling, is the more useful goal.

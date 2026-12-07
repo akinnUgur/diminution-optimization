@@ -9,7 +9,7 @@ Monofonik bir temadan, neural network kullanmadan, süsleme varyasyonu (diminuti
 
 - Sadece yerel kısıtlar varsa problem bir DAG üzerinde en uzun yol (−puan cinsinden en kısa yol) problemi → **DP / Viterbi**, polinom zamanda kesin çözüm.
 - Global kısıt (ölçü başına nota sayısı vb.) Markov yapısını bozuyor → **sayaçlı DP** (kesin, durum uzayı çarpımsal büyür) ve **ILP** (kesin, genel ama süresi öngörülemez).
-- Baseline'lar: greedy, uniform rastgele, Markov örnekleme.
+- Baseline'lar: greedy, uniform rastgele, yerel normalizasyonlu (yaklaşık) örnekleme. Ayrıca aynı kafes üzerinde **kesin kısıtlı örnekleme** (sıcaklık τ; τ → 0 DP optimumu).
 - Doğruluk kanıtı: sayaçlı DP ve ILP her örnekte aynı optimum değeri vermeli.
 
 ---
@@ -178,7 +178,11 @@ O = { t : t güçlü vuruş değil ve temada t'de yeni bir nota başlıyor }
   - G3: her ölçü için Σ_{t ∈ b} Σ_p x[t, (p, REST)] ≤ 2
 - Amaç: Σ y · (geçiş puanı) + Σ x · (düğüm puanı: ritim + λ·eşleşme)
 - Not: log-olasılıklar ondalıklı olduğu için CP-SAT değil MIP çözücü (SCIP) kullanılır.
-- **Makale notu:** sadece yerel kısıtlarla bu model bir en kısa yol / ağ akışı problemidir; LP gevşetmesi zaten tamsayılı çıkar, çözücü dallanmadan biter. Global kısıtlar bu yapıyı bozar ve branch & bound devreye girer. Ölçeklenme deneyindeki ILP süre artışının teorik açıklaması bu.
+- **Makale notu:** sadece yerel kısıtlarla bu model bir en kısa yol / ağ akışı problemidir; kısıt matrisi tamamen birimsel modüler (totally unimodular), LP gevşetmesi tamsayılı çıkar, çözücü dallanmadan biter. Global kısıtlar (G1–G3) ölçü başına yan kısıt ekler ve bu garantiyi kaldırır. İlk beklenti branch & bound'un devreye gireceği ve ILP süresinin buradan büyüyeceğiydi. E3 bunu göstermedi:
+  - 240 ILP'nin 238'inde LP optimumu G1–G3 ile bile tamsayılı çıktı, SCIP kök düğümde bitirdi (en fazla 2 düğüm, en büyük LP farkı %0.07).
+  - Garanti yok, ama yan kısıtlar (ölçü başına tek eşitlik / eşitsizlik) yapıyı pratikte bozmuyor.
+  - Bu boyutlarda ILP süresinin kaynağı dallanma değil, LP'nin büyüklüğü (değişken sayısı ~T·|P|²) ve model kurma süresi (%13–20).
+  - DP'nin ILP'ye üstünlüğü bu yüzden "tamsayılılık bedeli"nden değil, akış yapısını doğrudan kullanmasından geliyor.
 
 ### 5.4 Baseline'lar
 Hepsi aynı kısıtlara uyar. Bunun için önce geriye doğru bir **ulaşılabilirlik tablosu** hesaplanır: "t'de bu (durum, sayaç) ile kalanı kısıtları sağlayarak bitirmek mümkün mü?" Baseline'lar sadece ulaşılabilir seçenekler arasından seçer, böylece her zaman geçerli melodi üretirler.
@@ -187,7 +191,31 @@ Hepsi aynı kısıtlara uyar. Bunun için önce geriye doğru bir **ulaşılabil
 |---|---|
 | Greedy | Soldan sağa, her tick'te o anki adım puanı (geçiş + düğüm) en yüksek ulaşılabilir durumu seç |
 | Uniform rastgele | Her tick'te ulaşılabilir durumlar arasından eşit olasılıkla seç; N = 100 örnek, ortalama ve en iyisi raporlanır |
-| Markov örnekleme | Her tick'te ulaşılabilir durumlar arasından adım puanının exp'i ile orantılı örnekle; N = 100. (Pachet ve ark. 2017'nin örnekleme yaklaşımına karşılık: "örneklemek mi, optimize etmek mi?") |
+| Yerel normalizasyonlu örnekleme (yaklaşık; ilk taslaklarda "Markov örnekleme") | Her tick'te ulaşılabilir durumlar arasından adım puanının exp'i ile orantılı örnekle; N = 100. Normalizasyon her adımda yerel yapıldığı için bir seçimin arkasındaki olasılık kütlesini hesaba katmaz; p(x) ∝ exp(J(x)) dağılımından örnek çekmez (5.5'teki test bunu gösteriyor). (Pachet ve ark. 2017'nin örnekleme yaklaşımına karşılık: "örneklemek mi, optimize etmek mi?") |
+
+### 5.5 Kesin kısıtlı örnekleme (`src/sampling.py`)
+Geçerli melodiler (L1–L6 ve aktif G'ler) üzerinde
+
+  p_τ(x) = exp(J(x)/τ) / Z_τ,   Z_τ = Σ_{x geçerli} exp(J(x)/τ)
+
+dağılımından **tam olarak** örnek çeker. Sayaçlı DP'nin aynı genişletilmiş durumlarını (s, c1, c2, c3) ve aynı geçişlerini kullanır; ileri geçişte max yerine log-sum-exp alınır (puanlar 1/τ ile ölçeklenmiş):
+
+  α_t(s, c) = log Σ_{(s', c') → (s, c)} exp(α_{t−1}(s', c') + trans(s', s)/τ) + node_t(s)/τ
+
+Son durum α_{T−1}(·, c1 = K)'ya, her önceki durum exp(α_{t−1}(önceki) + trans/τ)'ya orantılı olasılıkla geriye doğru çekilir (forward filtering, backward sampling). Reddetme yok; her örnek geçerli.
+- **τ → 0:** bütün kütle optimumda; örnek DP çözümüdür (birden fazla optimum varsa aralarında eşit olasılıkla).
+- **τ = 1:** modelin kendi dağılımı (J log-olasılıklardan oluştuğu için).
+- **τ > 1:** modelden daha düz.
+- **Maliyet:** bir ileri geçiş, O(T·|S|²·(K+1)), DP ile aynı; sonra örnek başına O(T·|S|).
+- **Makale notu:** max-product (optimizasyon) ile sum-product (örnekleme) aynı kafes üzerinde aynı yapı; τ ikisi arasındaki geçiş. λ temaya sadakati, τ çeşitliliği ayarlar.
+
+### 5.6 Çeşitlilik ölçüleri (`metrics.variety`)
+Değerlendirmede kullanılır, amaç fonksiyonuna girmez. Hepsi temaya da aynı tanımla uygulanır (`metrics.theme_melody`), tema değerleri referans olarak raporlanır.
+- **Farklı nota süresi sayısı:** çalan notaların (ON + ardından gelen HOLD'lar) farklı sürelerinin sayısı.
+- **Ölçü başına farklı ritim kalıbı:** ölçü içindeki nota başlangıcı konumlarından oluşan farklı kalıpların sayısı / ölçü sayısı. 1/ölçü sayısı = her ölçüde aynı ritim; 1 = her ölçüde yeni ritim.
+- **Büyük sıçrama payı:** ardışık notalar arası aralıklardan |aralık| > 4 yarım ses olanların payı.
+- **Ortalama aralık:** ardışık notalar arası ortalama |aralık|, yarım ses.
+- **Tekrar oranı:** aralığı 0 olan (aynı perdeyi tekrar eden) geçişlerin payı.
 
 ---
 
@@ -198,6 +226,10 @@ Hepsi aynı kısıtlara uyar. Bunun için önce geriye doğru bir **ulaşılabil
 3. **Bağımsız kısıt denetleyici:** her yöntemin her çıktısı L1–L6 ve aktif G'ler için ayrı bir fonksiyonla kontrol edilir.
 4. **Puan denetleyici:** çıktının puanı ayrı bir fonksiyonla baştan hesaplanır, yöntemin raporladığı puanla eşit.
 5. **Sıralama:** greedy ≤ DP ve her rastgele örnek ≤ DP.
+6. **Kesin örnekleme (`tests/test_sampling.py`):**
+   - (a) 2 ölçülük küçük bir örnekte (4 tick'lik ızgara, |P| = 4, birkaç G ve τ birleşimi) bütün geçerli melodiler sayılıp kesin dağılım hesaplanır; 10 000 örneğin frekansları bununla ki-kare testinde uyuşur (beklenen sayısı 5'ten az olanlar tek kutuda birleştirilir). log Z ve her örneğin log p_τ değeri kaba kuvvetle aynı. Aynı test yerel normalizasyonlu örnekleyicinin bu dağılımdan örnek **çekmediğini** gösterir (p < 10⁻⁶).
+   - (b) τ = 10⁻⁶'da her örneğin puanı DP optimumuna eşit; küçük örnekte örnekler optimumlar kümesinin içinde ve eşit puanlı optimumlar arasında düzgün dağılmış.
+   - (c) her örnek bağımsız kısıt ve puan denetleyicilerinden geçer.
 
 ---
 
@@ -207,10 +239,11 @@ Hepsi aynı kısıtlara uyar. Bunun için önce geriye doğru bir **ulaşılabil
 |---|---|---|---|---|
 | E0 | Ablasyon: G1 yok | DP-yerel, ana set | ortalama nota yoğunluğu, örnek piano roll | Motivasyon şekli |
 | E1 | **λ taraması** | Sayaçlı DP, K = 8, λ listesi, ana set | Benzerlik (Melody, tam melodi üzerinde), müzikalite (geçiş başına ortalama log-olasılık), eşleşme oranı | Trade-off eğrisi (ort. ± std) — ana grafik |
-| E2 | Yöntem kıyası | Bütün yöntemler, K ∈ {4, 8, 12, 16}, λ = 0 ve λ = −1 | Amaç değeri, optimallik farkı (%), süre | Tablo |
-| E3 | Ölçeklenme | DP vs ILP; G1 / G1+G2 / G1+G2+G3; uzunluk 2, 4, 8, 16 ölçü; pad 2, 4, 6 | Süre (log ölçek), durum sayısı | Grafik |
+| E2 | Yöntem kıyası | Bütün yöntemler (kesin örnekleme τ = 1 dahil), K ∈ {4, 8, 12, 16}, λ = 0 ve λ = −1 | Amaç değeri, optimallik farkı (% ve ölçü başına mutlak), çeşitlilik ölçüleri + Melody (tema değerleriyle), süre (duvar saati + CPU) | Tablo |
+| E3 | Ölçeklenme | DP vs ILP, K = 8, λ = 0, ≥ 16 ölçülü 10 tema; G1 / G1+G2 / G1+G2+G3 / sıkı (sıçrama eşiği 2, ölçüde ≤ 1 sıçrama, ≤ 1 sus); uzunluk 2, 4, 8, 16 ölçü; pad 2, 4, 6 | Süre (duvar saati + CPU, log ölçek), durum sayısı, ILP değişken sayısı, LP gevşetme farkı, kesirli LP, B&B düğüm sayısı, model kurma süresi | Tablo + grafik |
 | E4 | Stil testi | Essen tablosu, Bach soprano seti | E1 metrikleri, Essen'deki değerlerle kıyas | Kısa tablo + yorum |
 | E5 | Vitrin | K.265 teması, K = 16, λ taraması; diğer vitrin temaları | Melody(bizim varyasyon, Mozart Var. 1); doğrulama: Melody(iskelet(Mozart Var. 1), iskelet(tema)); dinleme | MIDI, piano roll |
+| E6 | Sıcaklık taraması | Kesin örnekleme, K = 8, λ = 0, τ ∈ {0.1, 0.25, 0.5, 1, 2}, 100 örnek; referans: DP, yerel normalizasyonlu örnekleme, tema | Puan, optimallik farkı, çeşitlilik ölçüleri, Melody, müzikalite | Tablo + grafik |
 
 **Benzerlik metriği — Melody** (Luo ve ark. 2026, "How Close to the Theme?", Tablo 1 ve ek Measures bölümü):
 - **Melodi:** her onset'teki en tiz nota (skyline). Bizim melodiler zaten monofonik, melodinin kendisi.
@@ -249,10 +282,14 @@ src/
   model.py       # P, S, iskelet, geçiş/düğüm puanları, kısıt tanımları
   dp.py          # DP-yerel, sayaçlı DP
   ilp.py         # OR-Tools modeli
-  baselines.py   # ulaşılabilirlik tablosu, greedy, rastgele, Markov örnekleme
+  baselines.py   # ulaşılabilirlik tablosu, greedy, uniform rastgele, yerel normalizasyonlu örnekleme
+  sampling.py    # kesin kısıtlı örnekleme (ileri log-sum-exp, geriye örnekleme)
+  timing.py      # süre ölçümü (duvar saati + CPU), güç kısıtlamasını kapatma
+  showcase.py    # vitrin teması (Twinkle Twinkle)
   metrics.py     # Melody Jaccard, müzikalite, eşleşme, kısıt/puan denetleyici
   render.py      # MIDI, eşlik, piano roll
-experiments/     # E0–E5 scriptleri
+experiments/     # E0–E6 scriptleri, dinleme sayfası üretici (build_listening.py)
+listen/          # dinleme sayfası (index.html, file:// ile açılır)
 tests/           # bölüm 6'daki testler (pytest)
 results/  figures/  paper/
 docs/formulasyon.md
@@ -262,7 +299,8 @@ Bağımlılıklar: Python 3.11+, music21, ortools, numpy, matplotlib, pytest. He
 ## 10. Açık noktalar
 
 - Minör gam tanımı (doğal minör + yeden) uygun mu, ilk sonuçlara bakınca gözden geçirilecek.
-- K.265 Var. 1 ve diğer vitrin temalarının kaynağı.
+- K.265 Var. 1 ve diğer vitrin temalarının kaynağı. music21 korpusunda K.265 yok; Var. 1 MusicXML olarak `data/showcase/k265_var1.musicxml`'e konursa E5 Mozart kıyasını kendiliğinden hesaplar. Notalar ezberden yazılmıyor.
+- **Sus oranı:** bir notadan sonra HOLD ile REST aynı puanı alıyor (ritim tablosu ikisini ayırmıyor), görülmemiş bigram'lar da aynı yumuşatılmış olasılığı paylaşıyor. Sonuç: optimum tek değil ve örnekleyiciler tick'lerin ~%25'inde sus seçiyor (temalarda %6). Düzeltme: REST'e kendi olasılığını veren bir terim (ör. korpustan sus/uzatma oranı). Henüz yapılmadı; sonuçlar bu haliyle raporlanıyor.
 - Telifli melodilerle deneme sonra düşünülecek.
 - `w_R` (ritim ağırlığı) 1 ile başlıyor; çıktılar mekanik duyulursa ayarlanacak.
 - İsteğe bağlı ikinci metrik: aynı makalenin Rhythm ölçüsü (onset'ler arası sürelerin, on altılık cinsinden ve bir ölçüyle sınırlı, Mallows/EMD mesafesi). Vakit kalırsa.

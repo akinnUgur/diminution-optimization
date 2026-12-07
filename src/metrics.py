@@ -108,6 +108,62 @@ def density(mel: Decoded, Q: int = 16) -> float:
 
 
 # ---------------------------------------------------------------------------
+# Variety: does the melody vary its rhythm and intervals like real melodies?
+# ---------------------------------------------------------------------------
+
+VARIETY = ("n_durations", "rhythm_patterns", "big_leap_share", "mean_interval", "repeat_share")
+
+
+def theme_melody(theme: Theme, T: int | None = None) -> Decoded:
+    """The theme as a decoded melody (ON at note starts, HOLD for the rest of the note, REST in silence),
+    so every metric of a variation also applies to the theme."""
+    T = theme.n_measures * 16 if T is None else T
+    notes = sorted(theme.notes, key=lambda n: n.start)
+    mem = notes[0].pitch if notes else 0
+    mel: Decoded = [(mem, "REST")] * T
+    for n in notes:
+        for t in range(n.start, min(n.start + n.dur, T)):
+            mel[t] = (n.pitch, "ON" if t == n.start else "HOLD")
+    for t in range(1, T):                       # a rest keeps the last pitch as memory
+        if mel[t][1] == "REST":
+            mel[t] = (mel[t - 1][0], "REST")
+    return mel
+
+
+def note_durations(mel: Decoded) -> list[int]:
+    """Length in ticks of every sounding note (its ON tick plus the HOLD ticks after it)."""
+    out: list[int] = []
+    for _, k in mel:
+        if k == "ON":
+            out.append(1)
+        elif k == "HOLD" and out:
+            out[-1] += 1
+    return out
+
+
+def variety(mel: Decoded, Q: int = 16, big_leap: int = 4) -> dict[str, float]:
+    """Variety of rhythm and intervals.
+
+    n_durations      number of distinct note durations
+    rhythm_patterns  distinct onset patterns (onset positions within the measure) / number of measures:
+                     1/n_measures = the same rhythm in every measure, 1 = a new rhythm in every measure
+    big_leap_share   share of intervals between consecutive notes with |interval| > big_leap semitones
+    mean_interval    mean |interval| between consecutive notes, semitones
+    repeat_share     share of intervals that repeat the previous pitch (interval 0)
+    """
+    n_measures = max(1, len(mel) // Q)
+    patterns = {tuple(t % Q for t in range(b * Q, (b + 1) * Q) if mel[t][1] == "ON") for b in range(n_measures)}
+    ps = onset_pitches(mel)
+    iv = [abs(b - a) for a, b in zip(ps, ps[1:])]
+    nan = float("nan")
+    return {"n_durations": len(set(note_durations(mel))),
+            "rhythm_patterns": len(patterns) / n_measures,
+            "big_leap_share": sum(i > big_leap for i in iv) / len(iv) if iv else nan,
+            "mean_interval": sum(iv) / len(iv) if iv else nan,
+            "repeat_share": sum(i == 0 for i in iv) / len(iv) if iv else nan}
+
+
+# ---------------------------------------------------------------------------
 # Independent constraint checker (L1-L6, G1-G3)
 # ---------------------------------------------------------------------------
 

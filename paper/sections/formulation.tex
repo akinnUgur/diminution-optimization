@@ -1,0 +1,126 @@
+\section{Problem Formulation}
+\label{sec:formulation}
+
+\subsection{Grid, pitches and states}
+A theme of $B$ measures in 4/4 time is placed on a grid of sixteenth notes,
+$t = 0, \dots, T-1$ with $T = 16B$. The position of tick $t$ in its measure is
+$\mathrm{pos}(t) = t \bmod 16$, and measure $b$ covers the ticks
+$\mathcal{M}_b = \{16b, \dots, 16b+15\}$. The \emph{strong beats} are the ticks with
+$\mathrm{pos}(t) \in \{0, 8\}$. On a strong beat where the theme sounds a note, that
+note is the \emph{skeleton} pitch $\sigma_t$; the set of these ticks is $\mathcal{W}$.
+
+The pitch set $P$ contains the scale notes between the theme's lowest and highest
+note, extended by two scale steps on each side, together with every pitch the
+theme uses (so chromatic notes of the theme are allowed, other chromatic notes
+are not). Every tick takes one of the states
+\begin{equation}
+  S = P \times \{\textsc{on}, \textsc{hold}, \textsc{rest}\},
+\end{equation}
+where $(p,\textsc{on})$ starts a new note of pitch $p$, $(p,\textsc{hold})$
+sustains it, and $(p,\textsc{rest})$ is silence that remembers $p$ as the last
+pitch played. We write $\mathrm{pitch}(s)$ and $\mathrm{kind}(s)$ for the two
+parts of a state. A melody is a sequence of states $x = (s_0, \dots, s_{T-1})$,
+so $|S| = 3|P|$ and there are $|S|^T$ candidate sequences before constraints.
+
+\subsection{Allowed transitions}
+A transition $s \to s'$ between consecutive ticks is allowed ($(s,s') \in A$) if
+\begin{itemize}
+  \item $s' = (p,\textsc{on})$ and $|p - \mathrm{pitch}(s)| \le L$ (bounded leap), or
+  \item $s' = (p,\textsc{hold})$, $\mathrm{pitch}(s) = p$ and
+        $\mathrm{kind}(s) \in \{\textsc{on}, \textsc{hold}\}$, or
+  \item $s' = (p,\textsc{rest})$ and $\mathrm{pitch}(s) = p$.
+\end{itemize}
+The leap bound is $L = \max(7, \text{largest interval between consecutive
+skeleton notes})$ semitones, so the skeleton can always be reached.
+
+\subsection{Decision variables}
+\begin{align}
+  x_{t,s} &\in \{0,1\} && \text{state $s$ is used at tick $t$,}\\
+  y_{t,s,s'} &\in \{0,1\} && \text{transition $s \to s'$ between $t$ and $t+1$,}
+\end{align}
+for $t = 0,\dots,T-1$, $s \in S$, and $(s,s') \in A$ with $t \le T-2$.
+
+\subsection{Objective}
+The objective is the log-probability of the melody under two simple statistical
+models of folk melodies, plus a reward for staying close to the theme:
+\begin{equation}
+  \max \; J = M + R + \lambda E .
+  \label{eq:objective}
+\end{equation}
+\emph{Melodic term.} Every new note is scored by a pitch-bigram model
+$P_\mu(p' \mid p)$, estimated separately for the major and minor mode $\mu$ of the
+theme (Section~\ref{sec:setup}). With $A^{\textsc{on}} \subseteq A$ the
+transitions into a state of kind \textsc{on},
+\begin{equation}
+  M = \sum_{t=0}^{T-2} \sum_{(s,s') \in A^{\textsc{on}}}
+      \log P_\mu\bigl(\mathrm{pitch}(s') \mid \mathrm{pitch}(s)\bigr)\, y_{t,s,s'} .
+\end{equation}
+Because a rest remembers the last pitch, the transition across a rest is scored
+from the last note before it.
+
+\emph{Rhythmic term.} With $r(k)$ the probability that a note starts at position
+$k$ of a measure,
+\begin{equation}
+  R = \sum_{t,s} \rho_{t,s}\, x_{t,s},
+\end{equation}
+where
+\begin{equation*}
+  \rho_{t,s} =
+  \begin{cases}
+    \log r(\mathrm{pos}(t)) & \text{if } \mathrm{kind}(s) = \textsc{on},\\
+    \log\bigl(1 - r(\mathrm{pos}(t))\bigr) & \text{otherwise.}
+  \end{cases}
+\end{equation*}
+
+\emph{Fidelity term.} Let $\mathcal{O}$ be the weak-beat ticks on which a note of
+the theme starts, and $\theta_t$ the pitch of that note. $E$ counts how many of
+them the variation sounds at the same place:
+\begin{equation}
+  E = \sum_{t \in \mathcal{O}} \;\sum_{s:\ \mathrm{kind}(s) \ne \textsc{rest},\
+      \mathrm{pitch}(s) = \theta_t} x_{t,s} .
+\end{equation}
+The weight $\lambda$ is the single control: $\lambda > 0$ rewards keeping the
+theme's notes, $\lambda < 0$ penalizes it, and $\lambda = 0$ ignores the theme
+apart from the skeleton.
+
+\subsection{Constraints}
+\begin{align}
+  &\textstyle\sum_{s} x_{t,s} = 1 && \forall t \label{eq:one}\\
+  &\textstyle\sum_{s'} y_{t,s,s'} = x_{t,s},\quad
+   \sum_{s} y_{t,s,s'} = x_{t+1,s'} && \forall t \le T-2,\ s, s' \label{eq:flow}\\
+  &x_{t,(\sigma_t,\textsc{on})} = 1 && \forall t \in \mathcal{W} \label{eq:skeleton}\\
+  &\textstyle\sum_{t \in \mathcal{M}_b} \sum_{p \in P} x_{t,(p,\textsc{on})} = K && \forall b \label{eq:g1}
+\end{align}
+Constraint~\eqref{eq:one} gives one state per tick (a monophonic melody),
+\eqref{eq:flow} links states and transitions, and \eqref{eq:skeleton} fixes the
+skeleton; the melody also starts with a note ($x_{0,s} = 0$ unless
+$\mathrm{kind}(s)=\textsc{on}$). The pitch range, the leap bound and the
+hold/rest rules are built into $P$ and $A$. Constraint~\eqref{eq:g1} (G1) fixes
+the number of notes per measure to $K$, the density of the diminution.
+
+Two further global constraints are used only to test scaling: at most two leaps
+larger than four semitones per measure (G2, a sum over $y$), and at most two
+rest ticks per measure (G3, a sum over $x$).
+
+\emph{Why G1 is needed.} Every term of $M$ is a log-probability and therefore
+negative, so each additional note costs score. Without~\eqref{eq:g1} the optimum
+adds almost nothing to the skeleton: on our test themes it has 2.97 notes per
+measure on average, against 1.84 skeleton notes and 4.31 notes in the themes
+themselves. The density constraint is what makes the optimizer ornament the
+melody at all.
+
+\subsection{Problem class}
+The model is a binary integer linear program. Without~\eqref{eq:g1}, the
+constraints \eqref{eq:one}--\eqref{eq:skeleton} describe one unit of flow through
+a time-expanded directed acyclic graph with layers $t = 0, \dots, T-1$, and the
+objective is a sum of arc and node weights. This is a longest-path problem; its
+constraint matrix is a network matrix, which is totally unimodular, so the LP
+relaxation already has an integral optimum. Constraint~\eqref{eq:g1} adds one
+side constraint per measure. This turns the problem into a resource-constrained
+longest path, which is NP-hard in general~\cite{irnich2005rcspp} and has no
+integrality guarantee. Here, however, the resource (the note count) is bounded
+by 16 and resets at every bar line, which Section~\ref{sec:method} exploits.
+
+The instances are small but not trivial. On our test themes (up to 8 measures)
+there are 35 states on average and the ILP has about 37{,}600 binary variables;
+an 8-measure theme with 35 states has $35^{128}$ unconstrained sequences.

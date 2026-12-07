@@ -72,6 +72,8 @@ def solve_dp(prob: Problem, method: str | None = None) -> Solution:
                 if src.size == 0:
                     continue
                 if boundary:
+                    if on[s2] >= A or g >= B or rest[s2] >= C:   # the first tick alone exceeds a bound
+                        continue
                     vals = exit_best[src] + col[src]
                     j = int(np.argmax(vals))
                     if not np.isfinite(vals[j]):

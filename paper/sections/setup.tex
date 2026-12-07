@@ -1,0 +1,90 @@
+\section{Experimental Setup}
+\label{sec:setup}
+
+\subsection{Data}
+All data come from the corpus that ships with music21~\cite{cuthbert2010music21},
+so no download is needed. The Essen folk song collection~\cite{schaffrath1995essen}
+has 8{,}514 monophonic melodies. Each melody is transposed to C major or A minor
+according to music21's key analysis; the minor scale is natural minor plus the
+raised seventh. With a fixed random seed, 40 melodies in 4/4 time whose notes
+fit the sixteenth grid are drawn as the \emph{test themes}; a pick-up measure is
+removed and each theme is cut to at most 8 measures (2 to 8 measures). The
+remaining 8{,}474 melodies estimate the statistics of the objective, so the test
+themes are never seen in training:
+\begin{itemize}
+  \item the pitch bigram $P_\mu(p' \mid p)$ from all of them, separately for
+  major (6{,}599 melodies) and minor (1{,}875), with add-$\alpha$ smoothing
+  ($\alpha = 0.1$) over all semitones in the observed range;
+  \item the onset probability $r(k)$ from the 1{,}825 melodies in 4/4 time.
+\end{itemize}
+For a style test we also use 10 soprano lines of Bach chorales (from 315
+eligible ones), and for a listening example the theme of Mozart's K.~265
+(``Twinkle, Twinkle''), 12 measures entered by hand.
+
+\subsection{Parameters}
+Unless stated otherwise, $K = 8$ notes per measure (a diminution into eighth
+notes), $\lambda = 0$, two extra scale steps of pitch range, and leap bound
+$L = \max(7, \text{largest skeleton leap})$. The fidelity sweep uses
+$\lambda \in \{-3, -2, -1, -0.5, 0, 0.5, 1, 2, 3\}$; the method comparison uses
+$K \in \{4, 8, 12, 16\}$ and $\lambda \in \{0, -1\}$. Every sampler draws 100
+melodies per instance with a fixed seed; the exact sampler uses
+$\tau \in \{0.1, 0.25, 0.5, 1, 2\}$. The optional constraints are G2 (at most two
+leaps of more than four semitones per measure) and G3 (at most two rest ticks per
+measure); a \emph{tight} set requires at most one leap of more than two
+semitones and at most one rest tick per measure.
+
+\subsection{Metrics}
+\begin{itemize}
+  \item \emph{Optimality gap}: $(J^* - J)/|J^*|$ in percent, and $(J^* - J)/B$,
+  the loss in log-probability per measure, where $J^*$ is the optimum.
+  \item \emph{Musicality}: the mean log-probability per pitch transition under
+  the bigram model (higher means more typical of the training melodies).
+  \item \emph{Melody similarity}~\cite{luo2026theme} between variation and theme:
+  the Jaccard similarity of the sets of patterns of three consecutive signed
+  intervals of the two note sequences.
+  \item \emph{Match rate}: $E / |\mathcal{O}|$, the share of the theme's
+  weak-beat notes that the variation sounds at the same place.
+  \item \emph{Variety}, computed in the same way for the themes as a reference:
+  the number of distinct note durations; distinct rhythms per measure (the number
+  of distinct onset patterns divided by the number of measures, so $1/B$ means
+  the same rhythm in every measure); the share of leaps larger than four
+  semitones; the mean absolute interval; and the share of repeated pitches.
+\end{itemize}
+
+\subsection{Experiments}
+Table~\ref{tab:experiments} lists the experiments; each one is a single script
+in the repository. All results are means over the themes, with standard
+deviations in the published tables.
+
+\begin{table}[t]
+\centering
+\caption{Experiments}
+\label{tab:experiments}
+\footnotesize
+\begin{tabular}{@{}lp{0.78\columnwidth}@{}}
+\toprule
+E0 & Ablation: DP-local (no G1) versus counter DP, note density \\
+E1 & Fidelity sweep over $\lambda$, counter DP, $K = 8$, 40 themes \\
+E2 & Methods: DP, ILP, greedy, uniform, locally normalized and exact sampling
+     ($\tau = 1$); 40 themes $\times$ 4 values of $K$ $\times$ 2 values of $\lambda$ = 320 cases \\
+E3 & Scaling of DP and ILP: 10 themes of at least 16 measures; 2, 4, 8 and 16
+     measures; pitch range $\pm 2, 4, 6$ steps; constraint sets G1, G1+G2,
+     G1+G2+G3, tight; 240 cases per method \\
+E4 & Style: the Essen model on 10 Bach chorale sopranos \\
+E5 & Showcase: the theme of K.~265 \\
+E6 & Temperature sweep of the exact sampler, $K = 8$, $\lambda = 0$, 40 themes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Hardware and timing}
+All times were measured on a laptop with an Intel Core i5-13420H (4 performance
+and 4 efficiency cores) under Windows 11, with Python 3.11.9, NumPy 2.4.6,
+OR-Tools 9.15 and music21 10.5.2. Timed experiments (E2, E3) ran alone on an
+otherwise idle machine, one case at a time. We report the median wall-clock time
+of five runs and the mean CPU time of the same runs. Windows power throttling,
+which slowed long runs down by a factor of 5 to 14 in earlier measurements, was
+switched off for the process. As a load check, any case in
+which greedy took more than twice its median time would have been measured
+again; there were none. ILP runs longer than 10 seconds would not have been
+repeated, and the ILP time limit was 300 seconds; neither limit was reached.

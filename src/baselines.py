@@ -1,4 +1,4 @@
-"""Baselines: greedy, uniform random and Markov sampling.
+"""Baselines: greedy, uniform random and locally normalised (approximate) sampling.
 
 All baselines obey the same constraints as the exact methods. A backward
 reachability table R[t][s, c1, c2, c3] ("can the melody be completed from
@@ -39,7 +39,7 @@ def reachability(prob: Problem) -> list[np.ndarray]:
                 if not src.any():
                     continue
                 if boundary:
-                    if nxt[s2, on[s2], g, rest[s2]]:
+                    if on[s2] < A and g < B and rest[s2] < C and nxt[s2, on[s2], g, rest[s2]]:
                         cur[src, a_exit] = True
                 else:
                     ok = np.zeros((A, B, C), dtype=bool)
@@ -112,8 +112,14 @@ def greedy(prob: Problem, R: list[np.ndarray] | None = None) -> Solution:
 
 def sample(prob: Problem, kind: str, n: int = 100, seed: int = SEED,
            R: list[np.ndarray] | None = None) -> list[Solution]:
-    """kind = "uniform" (equal probability) or "markov" (proportional to exp(step score))."""
-    if kind not in ("uniform", "markov"):
+    """kind = "uniform" (equal probability) or "local_norm" (proportional to exp(step score)).
+
+    "local_norm" is the locally normalised sampler, called "Markov sampling" in the first
+    drafts: at every tick it normalises exp(step score) over the completable next states.
+    It ignores how much probability lies behind each choice, so it does not draw from
+    p(x) ~ exp(J(x)); it is an approximation. src/sampling.py draws from it exactly.
+    """
+    if kind not in ("uniform", "local_norm"):
         raise ValueError(kind)
     t0 = time.perf_counter()
     if not prob.g1_valid():

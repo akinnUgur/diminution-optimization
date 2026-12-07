@@ -3,7 +3,7 @@ import pytest
 
 def pytest_addoption(parser):
     parser.addoption("--runslow", action="store_true", default=False,
-                     help="run slow tests (full DP = ILP check on every test theme, ~30 min)")
+                     help="run slow tests (full DP = ILP check on every test theme, ~5 min)")
 
 
 def pytest_configure(config):

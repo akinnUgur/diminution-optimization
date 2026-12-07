@@ -1,0 +1,181 @@
+\section{Results and Discussion}
+\label{sec:results}
+
+\subsection{Exactness}
+The counter DP and the ILP returned the same objective value in all 320 cases of
+E2 and all 240 cases of E3; every ILP was solved to proven optimality. Every
+output of every method, including all samples, passed the independent
+constraint checker, and every reported score matched the score recomputed from
+the definitions.
+
+\subsection{Comparison of methods}
+Table~\ref{tab:gap} shows how far each method is from the optimum and how long
+it takes. The absolute gap is in log-probability per measure, so a gap of $g$
+means the melody is $e^{g}$ times less probable than the optimum per measure.
+(The relative gap is misleading at small $K$, where $|J^*|$ itself is small; the
+published tables give both.)
+
+\begin{table}[t]
+\centering
+\caption{Gap to the optimum per measure (log-probability, mean over 40 themes,
+$\lambda = 0$) and wall-clock time per theme ($K = 8$). Samplers: best and mean
+of 100 samples; times are for all 100.}
+\label{tab:gap}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Method & $K{=}4$ & $K{=}8$ & $K{=}12$ & $K{=}16$ & Time (s) \\
+\midrule
+Counter DP              & 0     & 0     & 0     & 0     & 0.093 \\
+ILP (SCIP)              & 0     & 0     & 0     & 0     & 1.148 \\
+Greedy                  & 4.78  & 11.91 & 13.86 & 2.31  & 0.039 \\
+Uniform, best           & 12.15 & 24.63 & 27.97 & 24.31 & \multirow{2}{*}{0.167} \\
+Uniform, mean           & 15.22 & 29.64 & 34.57 & 30.74 & \\
+Locally norm., best     & 2.48  & 10.01 & 11.56 & 6.07  & \multirow{2}{*}{0.303} \\
+Locally norm., mean     & 4.77  & 13.01 & 15.28 & 8.79  & \\
+Exact $\tau{=}1$, best  & 0.76  & 2.81  & 4.70  & 4.85  & \multirow{2}{*}{0.201} \\
+Exact $\tau{=}1$, mean  & 2.19  & 4.84  & 7.16  & 6.89  & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The DP is about 12 times faster than the ILP (median ratio 12.4 in wall-clock
+time and 12.3 in CPU time over the 320 cases) and takes about 0.09\,s per theme.
+Greedy is the fastest method but loses 11.9 per measure at $K = 8$; it is
+optimal in only 1 of 320 cases. At $K = 16$ every tick must start a note, so only
+the pitches are left to choose and greedy comes close to the optimum. Among the
+samplers, the best of 100 exact samples beats the best of 100 locally normalized
+samples in all 320 cases and beats greedy in 241. Even the \emph{mean} exact
+sample beats the \emph{best} locally normalized sample in 223 cases. Exact
+sampling is also faster than the approximate sampler, because its forward pass
+is done once and each sample is a cheap backward walk. The results for
+$\lambda = -1$ are almost identical.
+
+\subsection{Scaling and the LP relaxation}
+Fig.~\ref{fig:scaling} shows the running times of E3. Over the length sweep with
+G1 (2 to 16 measures), the DP time grows linearly from 0.018 to 0.20\,s, while
+the ILP grows from 0.15 to 4.2\,s, so the ratio rises from 9 to 21. The ILP grows
+faster than linearly because longer themes span a wider pitch range, and the
+number of transition variables grows with $|P|^2$ (from 6{,}338 to 106{,}564
+variables). Adding G2 and G3 multiplies the DP state space by nine (359 to 3{,}232
+extended states at 16 measures) but its time only by 1.65, because at these sizes
+the time is dominated by the Python loop over ticks, not by the array sizes.
+Widening the pitch range slows both methods by a similar factor, and the ratio
+stays at 14--15.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{e3_scaling.png}
+\caption{E3: wall-clock time of the counter DP (solid) and the ILP (dashed)
+against the number of measures (left) and the pitch range (middle), and against
+problem size for every case (right). Median over 10 themes.}
+\label{fig:scaling}
+\end{figure*}
+
+The most interesting result concerns the ILP's structure. Section~\ref{sec:formulation}
+showed that the side constraints remove the guarantee of an integral LP
+relaxation, and we expected branch-and-bound to drive the ILP's running time.
+This did not happen. In 238 of 240 instances the LP optimum was already
+integral and SCIP finished at the root node. In one instance (4 measures, tight
+constraints) the LP gap was 0.068\% and SCIP needed 2 nodes; in another the LP
+optimum was fractional but had the same value as the integer optimum. The ILP is
+slow because of the size of the LP and of model construction (13--20\% of its
+time), not because of branching. The DP wins by exploiting the layered
+structure directly rather than by avoiding an integrality cost.
+
+\subsection{What the optimum looks like}
+Table~\ref{tab:variety} compares the melodies with the themes they are built on.
+The optimum uses one note value and nearly the same rhythm in every measure
+(0.14 distinct rhythms per measure; 0.125 would be identical measures), with
+almost no leaps. The reason lies in the objective: $R$ scores each tick on its
+own, so for $K = 8$ the same eight positions win in every measure, and the most
+probable pitch path under a bigram model moves in small steps. The optimizer does
+exactly what it is asked to do; the objective rewards typicality, and the most
+typical melody is monotonous. The optimum is in fact \emph{more} typical than
+the real themes (musicality $-1.31$ against $-1.78$).
+
+\begin{table}[t]
+\centering
+\caption{Variety at $K = 8$, $\lambda = 0$ (mean over 40 themes; samplers: mean
+of 100 samples). Dur.: distinct note durations; Rhy.: distinct rhythms per
+measure; Leap: share of intervals $> 4$ semitones; Int.: mean $|$interval$|$;
+Rep.: share of repeated pitches; Mel.: melody similarity to the theme.}
+\label{tab:variety}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Method & Dur. & Rhy. & Leap & Int. & Rep. & Mel. \\
+\midrule
+Counter DP              & 1.00 & 0.14 & 0.01 & 1.47 & 0.26 & 0.12 \\
+Greedy                  & 3.23 & 0.16 & 0.06 & 0.93 & 0.69 & 0.06 \\
+Uniform                 & 3.62 & 0.81 & 0.39 & 3.72 & 0.12 & 0.01 \\
+Locally normalized      & 3.86 & 0.62 & 0.14 & 2.29 & 0.22 & 0.05 \\
+Exact, $\tau = 1$       & 3.41 & 0.71 & 0.08 & 1.94 & 0.23 & 0.07 \\
+\midrule
+Themes                  & 3.75 & 0.60 & 0.10 & 2.05 & 0.23 & 1.00 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The fidelity weight does not fix this. Over the sweep of E1, raising $\lambda$
+from 0 to 3 raises the match rate from 0.32 to 0.97 and the melody similarity
+from 0.12 to 0.19, at a cost in musicality ($-1.31$ to $-1.44$), but the number
+of distinct durations only rises from 1.00 to 1.43. Negative $\lambda$ changes
+almost nothing, because at $\lambda = 0$ the theme's patterns rarely appear
+anyway. The melody similarity stays low even when nearly every theme note is
+kept: the ornamental notes between them break the four-note windows that the
+measure compares, so for a dense diminution this metric is structurally low.
+
+The same holds outside the training style. On the Bach chorale sopranos (E4),
+the optimum has the same statistics as on the folk songs (one note value,
+musicality $-1.29$ against $-1.31$), although the Bach themes themselves are less
+typical of the folk-song model ($-1.65$). The tables, not the theme, set the
+style of the output.
+
+\subsection{Exact sampling and the temperature}
+Fig.~\ref{fig:tau} shows the temperature sweep of E6. At $\tau = 0.1$ the samples
+lose only 0.11 per measure but are as monotonous as the optimum. As $\tau$ grows,
+the score falls and the variety rises. At $\tau = 1$, the model's own
+distribution, all five variety measures are close to the themes' values
+(Table~\ref{tab:variety}), at a gap of 4.84 per measure. The locally normalized
+sampler reaches similar variety in durations and rhythms but overshoots leaps
+and intervals, at a gap of 13.0 per measure, almost three times as large. At
+$\tau = 2$ the exact samples overshoot as well. The temperature is thus a single,
+interpretable control of the trade-off between score and variety, and $\tau = 1$
+is a natural default.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{e6_tau.png}
+\caption{E6: exact sampling at temperature $\tau$ ($K = 8$, $\lambda = 0$, mean
+of 100 samples, mean $\pm$ std over 40 themes). Dotted: the optimum; dash-dotted:
+locally normalized sampling; dashed: the themes.}
+\label{fig:tau}
+\end{figure*}
+
+One weakness of the model shows up here: all samplers rest on about 25\% of the
+ticks, against 6\% in the themes. After a note, holding it and resting score
+exactly the same, because $R$ only distinguishes onsets from non-onsets and $M$
+skips rests. The optimum is not affected (it contains no rests), but every
+sampler treats the two as equally likely.
+
+\subsection{Showcase}
+On the K.~265 theme (E5) the picture is the same. With $K = 16$, in the style of
+Mozart's first variation, the optimum repeats the same pitch in 42--48\% of its
+transitions; an exact sample at $\tau = 0.5$ and $\lambda = 1$ repeats in 20\%
+while keeping 72\% of the theme's notes in place. Mozart's own variation is not
+in the corpus, so we could not compare against it. The generated MIDI files and
+a listening page with all methods are in the repository.
+
+\subsection{Discussion}
+The two parts of the project lead to different conclusions. As an optimization
+problem, diminution is well understood: its structure is a layered graph with a
+small resource, a labeling DP solves it exactly and an order of magnitude faster
+than a general ILP solver, and even the ILP hardly needs to branch. As a model of
+music, maximization is the wrong goal. The certified optimum shows exactly what
+the objective rewards, and it is not what a listener wants. Exact sampling keeps
+everything that the optimization view provides (hard constraints, exactness, a
+known distribution) and replaces the single optimum with a controllable
+distribution around it.

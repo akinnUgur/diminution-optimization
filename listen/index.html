@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diminution — dinleme</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="viz-root">
+  <header>
+    <h1>Kısıtlı süsleme varyasyonu — dinleme</h1>
+    <p class="lead">
+      Temanın güçlü vuruşlarındaki notalar (iskelet) korunur, aradaki tick'ler optimizasyonla doldurulur.
+      Tema ile varyasyonu dinleyin; λ temaya sadakati, K ölçü başına nota sayısını ayarlar.
+      Kesin örneklemede τ (sıcaklık) en yüksek puan ile çeşitlilik arasında gezinir:
+      τ küçükken DP optimumu, τ = 1'de modelin kendi dağılımı.
+    </p>
+  </header>
+
+  <section class="controls" aria-label="Seçimler">
+    <label class="field">
+      <span>Tema</span>
+      <select id="theme"></select>
+    </label>
+
+    <div class="field method">
+      <span>Yöntem</span>
+      <div class="seg" id="method" role="radiogroup" aria-label="Yöntem"></div>
+    </div>
+
+    <div class="field">
+      <span>K (ölçü başına nota)</span>
+      <div class="seg" id="k" role="radiogroup" aria-label="K"></div>
+    </div>
+
+    <label class="field lam">
+      <span><i class="sym">λ</i> (temaya sadakat) <output id="lamOut"></output></span>
+      <input type="range" id="lam" min="0" step="1">
+      <span class="ticks" id="lamTicks"></span>
+    </label>
+
+    <label class="field tau" id="tauField">
+      <span><i class="sym">τ</i> (sıcaklık, kesin örnekleme) <output id="tauOut"></output></span>
+      <input type="range" id="tau" min="0" step="1">
+      <span class="ticks" id="tauTicks"></span>
+    </label>
+  </section>
+
+  <section class="player" aria-label="Çalma">
+    <div class="buttons">
+      <button id="playTheme" type="button">▶ Tema</button>
+      <button id="playVar" type="button" class="primary">▶ Varyasyon</button>
+      <button id="playBoth" type="button">▶ Tema, sonra varyasyon</button>
+      <button id="stop" type="button">■ Dur</button>
+    </div>
+    <div class="settings">
+      <label><input type="checkbox" id="acc"> Eşlik (iskelet, bir oktav aşağıda)</label>
+      <label>Tempo <input type="range" id="tempo" min="50" max="140" step="2" value="88"> <output id="tempoOut"></output></label>
+      <span class="hint">Boşluk: varyasyonu çal / durdur · ← →: λ · ↑ ↓: τ</span>
+    </div>
+  </section>
+
+  <section class="roll" aria-label="Piano roll">
+    <div class="legend">
+      <span><i class="sw theme"></i>Tema</span>
+      <span><i class="sw var"></i>Varyasyon</span>
+      <span><i class="sw skel"></i>İskelet notası (güçlü vuruş)</span>
+      <span class="now" id="nowPlaying"></span>
+    </div>
+    <div id="rollWrap"><svg id="rollSvg" role="img" aria-label="Tema ve varyasyonun piano roll'u"></svg></div>
+  </section>
+
+  <section class="metrics" aria-label="Ölçüler">
+    <div class="card"><span class="label">Amaç değeri J</span><span class="value" id="mJ"></span>
+      <span class="note">M + R + λ·E; yöntemler arası kıyas için (yüksek = iyi)</span></div>
+    <div class="card"><span class="label">Müzikalite</span><span class="value" id="mMus"></span>
+      <span class="note">geçiş başına ortalama log-olasılık · tema: <b id="mMusTheme"></b></span></div>
+    <div class="card"><span class="label">Melody (tema ile)</span><span class="value" id="mMel"></span>
+      <span class="note">3 aralıklık örüntülerin Jaccard benzerliği</span></div>
+    <div class="card"><span class="label">Eşleşme oranı</span><span class="value" id="mMatch"></span>
+      <span class="note">temanın zayıf zamanda başlayan notalarından duyulanlar</span></div>
+    <div class="card"><span class="label">Nota yoğunluğu</span><span class="value" id="mDen"></span>
+      <span class="note">ölçü başına nota · tema: <b id="mDenTheme"></b></span></div>
+    <div class="card"><span class="label">Nota süresi çeşidi</span><span class="value" id="mDu"></span>
+      <span class="note">farklı nota süresi sayısı · tema: <b id="tDu"></b></span></div>
+    <div class="card"><span class="label">Ritim kalıbı / ölçü</span><span class="value" id="mRh"></span>
+      <span class="note">farklı ölçü ritmi / ölçü sayısı · tema: <b id="tRh"></b></span></div>
+    <div class="card"><span class="label">Sıçrama payı</span><span class="value" id="mLp"></span>
+      <span class="note">4 yarım sesten büyük aralıklar · tema: <b id="tLp"></b></span></div>
+    <div class="card"><span class="label">Sus payı</span><span class="value" id="mRs"></span>
+      <span class="note">sus olan tick'ler · tema: <b id="tRs"></b></span></div>
+  </section>
+
+  <footer>
+    <p>Veri: <code>python -m experiments.build_listening</code> ile üretilir (<code>listen/data.js</code>).
+      Ses tarayıcıda basit bir sentezleyiciyle çalınır; MIDI dosyaları için <code>src/render.py</code>.</p>
+  </footer>
+</main>
+
+<div id="missing" hidden>
+  <p><code>listen/data.js</code> bulunamadı. Önce şu komutu çalıştırın:</p>
+  <pre>python -m experiments.build_listening</pre>
+</div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

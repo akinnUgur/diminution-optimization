@@ -1,0 +1,44 @@
+\section{Related Work}
+\label{sec:related}
+
+\paragraph*{Music generation under constraints}
+Surveys of algorithmic composition~\cite{fernandez2013survey,herremans2017taxonomy}
+distinguish systems that learn a style from data from systems that encode rules.
+Markov models are the classic data-driven choice for melodies, and the problem of
+imposing rules on them is well studied. Pachet and Roy~\cite{pachet2011markov}
+cast Markov generation with additional requirements as constraint satisfaction.
+For finite-length Markov sequences with unary constraints, Pachet et
+al.~\cite{pachet2011finite} build a new Markov model that satisfies the
+constraints while keeping the original transition probabilities, so that it can
+be sampled exactly. Papadopoulos et al.~\cite{papadopoulos2015exact} extend exact
+sampling to regular constraints with belief propagation, and Pachet et
+al.~\cite{pachet2017sampling} use sampling to generate variations of a given
+sequence. Our per-measure counters are a special case of a regular constraint,
+so our sampler follows the same idea; it is presented here for completeness and
+because it shares one lattice with the exact optimizer.
+
+\paragraph*{Optimization for composition}
+Composition has also been written directly as an optimization problem. Herremans
+and S\"orensen~\cite{herremans2013counterpoint} compose fifth-species
+counterpoint with variable neighborhood search, and Cunha et
+al.~\cite{cunha2018guitar} generate guitar solos with integer programming. Such
+work usually reports the quality of the solutions; we also ask how far the
+heuristic baselines are from the proven optimum, and what the optimum looks like.
+
+\paragraph*{Shortest paths with resource constraints}
+Without global constraints our problem is a longest path in a directed acyclic
+graph, solved by the Viterbi algorithm~\cite{viterbi1967}. The per-measure note
+count makes it a shortest-path problem with resource
+constraints~\cite{irnich2005rcspp}, a problem that is NP-hard in general and
+is usually solved by labeling algorithms that extend the state with resource
+values. Our counter dynamic program is such a labeling algorithm; the resources
+reset at every bar line and are bounded by small constants, which keeps it
+pseudo-polynomial and fast.
+
+\paragraph*{The optimum of a probabilistic model}
+In natural language generation, exact or near-exact maximization of a model's
+probability is known to give poor output: the most probable translation is often
+empty~\cite{stahlberg2019cat}, and maximization-based decoding produces bland
+and repetitive text, which sampling avoids~\cite{holtzman2020curious}. We
+observe the same effect in a small, exactly solvable setting, where the optimum
+is certified, and we measure it with explicit variety metrics.

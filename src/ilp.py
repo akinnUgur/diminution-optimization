@@ -6,9 +6,11 @@ Constraints: one state per tick, flow conservation, L2 skeleton, G1/G2/G3 per me
 Objective:   sum node * x + sum trans * y.
 
 With only local constraints the model is a shortest path / network flow problem
-and its LP relaxation is integral; G1-G3 break that structure and SCIP has to
-branch. Variables of states forbidden at a tick (skeleton, first tick) are not
-created at all.
+and its LP relaxation is integral. G1-G3 remove that guarantee, but in practice
+the LP optimum is still integral almost always (E3: 238 of 240 instances, at
+most 2 branch-and-bound nodes), so the ILP's time goes into the LP size and
+model construction, not branching. Variables of states forbidden at a tick
+(skeleton, first tick) are not created at all.
 
 Solver setting: SCIP's presolve probing spends almost all of the time on this
 model (up to minutes on a single measure) while the optimum is then found at
@@ -27,23 +29,27 @@ from .model import NEG_INF, ON, REST, Problem, Solution
 NO_PROBING = "propagating/probing/maxprerounds = 0\n"
 
 
-def solve_ilp(prob: Problem, time_limit_s: float | None = None, probing: bool = False) -> Solution:
+def solve_ilp(prob: Problem, time_limit_s: float | None = None, probing: bool = False,
+              relax: bool = False) -> Solution:
+    """relax=True solves the LP relaxation (variables in [0, 1], GLOP) instead: its optimum is an
+    upper bound on J; extra["fractional"] is the share of x variables with a fractional value."""
     t0 = time.perf_counter()
     cfg = prob.cfg
     if not prob.g1_valid():
         return Solution("ilp", "infeasible", None, NEG_INF, 0.0, {"reason": "K outside [skeleton, Q]"})
 
-    solver = pywraplp.Solver.CreateSolver("SCIP")
+    solver = pywraplp.Solver.CreateSolver("GLOP" if relax else "SCIP")
     if solver is None:
-        raise RuntimeError("OR-Tools SCIP backend not available")
-    if not probing and not solver.SetSolverSpecificParametersAsString(NO_PROBING):
+        raise RuntimeError("OR-Tools backend not available")
+    if not relax and not probing and not solver.SetSolverSpecificParametersAsString(NO_PROBING):
         raise RuntimeError("could not set SCIP parameters")
     if time_limit_s is not None:
         solver.SetTimeLimit(int(time_limit_s * 1000))
 
     T, Q = prob.T, prob.Q
     allowed = [[int(s) for s in range(prob.S) if prob.node_ok[t, s]] for t in range(T)]
-    x = {(t, s): solver.BoolVar(f"x_{t}_{s}") for t in range(T) for s in allowed[t]}
+    var = (lambda name: solver.NumVar(0.0, 1.0, name)) if relax else solver.BoolVar
+    x = {(t, s): var(f"x_{t}_{s}") for t in range(T) for s in allowed[t]}
     y = {}
     leaps_in: dict[int, list] = {}
     out_of: dict[tuple[int, int], list] = {}
@@ -53,7 +59,7 @@ def solve_ilp(prob: Problem, time_limit_s: float | None = None, probing: bool = 
         for s in allowed[t]:
             for s2 in map(int, prob.trans_ok[s].nonzero()[0]):
                 if s2 in nxt:
-                    v = solver.BoolVar(f"y_{t}_{s}_{s2}")
+                    v = var(f"y_{t}_{s}_{s2}")
                     y[t, s, s2] = v
                     out_of.setdefault((t, s), []).append(v)
                     into.setdefault((t + 1, s2), []).append(v)
@@ -89,16 +95,26 @@ def solve_ilp(prob: Problem, time_limit_s: float | None = None, probing: bool = 
     obj.SetMaximization()
 
     params = pywraplp.MPSolverParameters()
-    params.SetDoubleParam(pywraplp.MPSolverParameters.RELATIVE_MIP_GAP, 0.0)
+    if not relax:
+        params.SetDoubleParam(pywraplp.MPSolverParameters.RELATIVE_MIP_GAP, 0.0)
     build_time = time.perf_counter() - t0
     status = solver.Solve(params)
     elapsed = time.perf_counter() - t0
     extra = {"n_vars": solver.NumVariables(), "n_constraints": solver.NumConstraints(),
              "build_time": build_time, "solve_time": elapsed - build_time}
 
+    if not relax:
+        try:
+            extra["nodes"] = int(solver.nodes())
+        except Exception:                       # not every backend reports nodes
+            pass
     if status not in (pywraplp.Solver.OPTIMAL, pywraplp.Solver.FEASIBLE):
         name = "infeasible" if status == pywraplp.Solver.INFEASIBLE else f"status_{status}"
-        return Solution("ilp", name, None, NEG_INF, elapsed, extra)
+        return Solution("lp" if relax else "ilp", name, None, NEG_INF, elapsed, extra)
+    if relax:
+        vals = [v.solution_value() for v in x.values()]
+        extra["fractional"] = sum(1e-6 < v < 1 - 1e-6 for v in vals) / len(vals)
+        return Solution("lp", "optimal", None, obj.Value(), elapsed, extra)
     states = [max(allowed[t], key=lambda s: x[t, s].solution_value()) for t in range(T)]
     label = "optimal" if status == pywraplp.Solver.OPTIMAL else "time_limit"
     return Solution("ilp", label, states, obj.Value(), elapsed, extra)

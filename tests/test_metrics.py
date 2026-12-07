@@ -71,3 +71,34 @@ def test_E_sounding_definition_v1():
     mel = [(60, "ON"), (60, "HOLD"), (62, "ON")] + [(62, "HOLD")] * 5 + [(64, "ON")] + [(64, "HOLD")] * 7
     assert objective(mel, th, Tables.load(), Config(lam=1.0, match="sounding"))["E"] == 1 + 4 + 7
     assert match_rate(mel, th, match="sounding") == 12 / 14
+
+
+def test_variety_of_a_hand_made_melody():
+    from src.metrics import note_durations, variety
+
+    # 2 measures of 16 ticks. m1: quarter C, quarter D, half G (onsets 0, 4, 8)
+    # m2: the same rhythm, C D then a rest instead of the second half of the last note
+    m1 = [(60, "ON")] + [(60, "HOLD")] * 3 + [(62, "ON")] + [(62, "HOLD")] * 3 + [(67, "ON")] + [(67, "HOLD")] * 7
+    m2 = [(60, "ON")] + [(60, "HOLD")] * 3 + [(60, "ON")] + [(60, "HOLD")] * 3 + [(67, "ON")] + [(67, "HOLD")] * 3 \
+        + [(67, "REST")] * 4
+    mel = m1 + m2
+    assert note_durations(mel) == [4, 4, 8, 4, 4, 4]
+    v = variety(mel)
+    assert v["n_durations"] == 2
+    assert v["rhythm_patterns"] == 1 / 2               # one pattern (0, 4, 8) in both measures
+    iv = [2, 5, 7, 0, 7]                               # |intervals| between the 6 notes
+    assert v["mean_interval"] == sum(iv) / 5
+    assert v["big_leap_share"] == 3 / 5                # 5, 7, 7 > 4
+    assert v["repeat_share"] == 1 / 5
+
+
+def test_theme_melody_round_trip():
+    from src.data import Note, Theme
+    from src.metrics import note_durations, onset_pitches, theme_melody, variety
+
+    th = Theme("x", "t", "major", (Note(0, 4, 60), Note(4, 2, 62), Note(8, 6, 64)), 1)
+    mel = theme_melody(th)
+    assert len(mel) == 16 and onset_pitches(mel) == th.pitches()
+    assert mel[6] == (62, "REST") and mel[14] == (64, "REST")
+    assert note_durations(mel) == [4, 2, 6]
+    assert variety(mel)["n_durations"] == 3 and variety(mel)["rhythm_patterns"] == 1.0

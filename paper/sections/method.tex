@@ -1,0 +1,104 @@
+\section{Method}
+\label{sec:method}
+
+The structure of the problem suggests the methods: a layered acyclic graph with
+one small resource that resets at every bar line. We solve it exactly in two
+independent ways, compare it with heuristics that are guaranteed to be feasible,
+and replace maximization by exact sampling on the same graph.
+
+\subsection{Counter dynamic programming}
+We extend each state with a counter $c \in \{0, \dots, K\}$, the number of notes
+started so far in the current measure. This is a labeling algorithm for the
+resource-constrained path problem~\cite{irnich2005rcspp}. Let $V_t(s,c)$ be the
+best score of a feasible prefix that ends at tick $t$ in state $s$ with counter
+$c$. With $w_{s,s'}$ the transition weight (the log-probability in $M$) and
+$u_{t,s}$ the node weight (the terms of $R$ and $\lambda E$),
+\begin{equation}
+  V_t(s', c') = u_{t,s'} + \max_{(s,s') \in A} \bigl( V_{t-1}(s, c' - \delta_{s'}) + w_{s,s'} \bigr),
+  \label{eq:dp}
+\end{equation}
+where $\delta_{s'} = 1$ if $s'$ starts a note and $0$ otherwise. Forbidden states
+(skeleton ticks, the first tick) have weight $-\infty$. At a bar line only
+prefixes with $c = K$ may continue, and the counter restarts at $0$ (or $1$ if
+the new measure starts with a note, which the skeleton usually forces). The
+optimum is $\max_s V_{T-1}(s, K)$, and back-pointers recover the melody.
+
+The running time is $O(T \cdot |A| \cdot (K+1)) \le O(T\,|S|^2 (K+1))$, pseudo-polynomial
+in $K$, which is at most 16. The optional constraints G2 and G3 add two more
+counters with three values each, so the state space grows by a factor of nine.
+With $K$ omitted the same code is the Viterbi algorithm~\cite{viterbi1967}
+(\emph{DP-local}), which we use as an ablation. The recursion is implemented
+with NumPy: for each tick, all target states and counters are updated with
+array operations.
+
+\subsection{Integer linear program}
+The model of Section~\ref{sec:formulation} is built with OR-Tools~\cite{ortools}
+and solved with SCIP~\cite{scip}. Variables of forbidden states are not
+created. SCIP's presolve step \emph{probing} took almost all of the running
+time on this model (up to minutes on a single measure) while the optimum was
+then found at the root node; we switch it off, which leaves the model and the
+optimum unchanged. The ILP serves two purposes: it is an independent exact
+solver against which the DP is checked, and it is the general tool that a
+practitioner would reach for first, so its running time is the natural
+reference. To analyze it we also solve its LP relaxation with GLOP and record
+the relaxation gap, the share of fractional variables and the number of
+branch-and-bound nodes.
+
+\subsection{Baselines}
+All baselines produce feasible melodies. A backward pass first computes a
+reachability table: whether state $s$ with counter $c$ at tick $t$ can still be
+completed to a feasible melody. The baselines then build the melody from left
+to right, choosing at every tick among the reachable next states only:
+\begin{itemize}
+  \item \emph{Greedy} takes the state with the highest step score
+  (transition plus node weight).
+  \item \emph{Uniform random} picks uniformly (100 samples).
+  \item \emph{Locally normalized sampling} picks with probability proportional
+  to the exponential of the step score (100 samples). This is the usual way of
+  sampling a Markov model under constraints, but it is only approximate: the
+  normalization at each step ignores how much probability mass lies behind each
+  choice, so the melodies are not drawn from $p(x) \propto \exp(J(x))$.
+\end{itemize}
+
+\subsection{Exact constrained sampling}
+To draw from
+\begin{equation}
+  p_\tau(x) = \frac{\exp(J(x)/\tau)}{Z_\tau}, \qquad
+  Z_\tau = \sum_{x\ \text{feasible}} \exp(J(x)/\tau),
+  \label{eq:ptau}
+\end{equation}
+we run \eqref{eq:dp} with all weights divided by $\tau$ and $\max$ replaced by
+log-sum-exp. This computes $\alpha_t(s,c)$, the log of the total weight of all
+feasible prefixes ending in $(t,s,c)$, and $\log Z_\tau$. The melody is then
+sampled backward~\cite{carter1994gibbs}: the last state with probability
+proportional to $\exp(\alpha_{T-1}(s,K))$, and each predecessor with probability
+proportional to $\exp\bigl(\alpha_{t-1}(s,c) + w_{s,s'}/\tau\bigr)$. Every sample
+is feasible, and its probability is exactly \eqref{eq:ptau}; nothing is
+rejected. The forward pass costs the same as the DP, and each sample then costs
+$O(T\,|S|)$.
+
+The temperature connects sampling to optimization. By the Gibbs variational
+principle~\cite{wainwright2008graphical}, $p_\tau$ is the optimal solution of
+\begin{equation}
+  \max_{p} \; \mathbb{E}_{x \sim p}[J(x)] + \tau\, H(p),
+  \label{eq:entropy}
+\end{equation}
+over all distributions $p$ on the feasible melodies, where $H$ is the entropy.
+Exact sampling therefore solves an entropy-regularized version of the problem
+exactly: as $\tau \to 0$ all mass goes to the optimum (shared equally among
+ties), $\tau = 1$ gives the model's own distribution, and larger $\tau$ flattens
+it.
+
+\subsection{Correctness checks}
+Every claim of exactness is tested (395 automated tests):
+\begin{itemize}
+  \item the DP and the ILP return the same objective value (tolerance $10^{-6}$)
+  on every test theme for $K \in \{4, 8, 12, 16\}$ and several $\lambda$;
+  \item on tiny instances all melodies are enumerated, and the optimum matches;
+  \item every output of every method passes an independent constraint checker,
+  and its score is recomputed from the definitions by separate code;
+  \item for the exact sampler, 10{,}000 samples on enumerable instances match the
+  enumerated distribution in a chi-square test, $\log Z_\tau$ matches the
+  enumerated value, and at $\tau = 10^{-6}$ every sample is optimal; the same
+  test rejects the locally normalized sampler ($p < 10^{-6}$).
+\end{itemize}

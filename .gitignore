@@ -49,3 +49,6 @@ desktop.ini
 
 # Örnek çıktılar
 out/
+
+# Yerel önizleme sunucusu ayarı (Claude desktop)
+.claude/launch.json

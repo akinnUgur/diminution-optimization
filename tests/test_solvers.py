@@ -84,7 +84,8 @@ def test_unknown_match_definition_is_rejected():
     Config(K=8, lam=1.0, G2=True, G3=True),
     Config(K=6, lam=-0.5, G2=True, big_leap=2, max_big_leaps=1, G3=True, max_rests=1),
     Config(K=12, lam=0.5, G3=True),
-], ids=["G1G2G3", "G1G2G3_tight", "G1G3"])
+    Config(K=8, lam=0.5, G2=True, big_leap=2, max_big_leaps=0, G3=True, max_rests=0),
+], ids=["G1G2G3", "G1G2G3_tight", "G1G3", "zero_bounds"])
 def test_dp_equals_ilp_global_constraints(ti, cfg):
     prob = Problem(QUICK_THEMES[ti], TAB, cfg)
     dp, ilp = solve_dp(prob), solve_ilp(prob)
@@ -159,6 +160,7 @@ TOY_CONFIGS = [
     Config(K=5, lam=0.5, G2=True, big_leap=2, max_big_leaps=1, min_max_leap=2),
     Config(K=8, lam=-0.5, min_max_leap=2),
     Config(lam=1.0, G1=False, min_max_leap=2),
+    Config(K=3, lam=0.5, G2=True, big_leap=2, max_big_leaps=0, G3=True, max_rests=0, min_max_leap=2),
 ]
 
 
@@ -207,7 +209,7 @@ def test_all_methods_valid_and_ordered(ti, lam):
     g = greedy(prob, R)
     assert_valid(prob, g, cfg)
     assert g.score <= dp.score + TOL
-    for kind in ("uniform", "markov"):
+    for kind in ("uniform", "local_norm"):
         sols = sample(prob, kind, n=100, R=R)
         assert len(sols) == 100
         for s in sols:
@@ -217,8 +219,8 @@ def test_all_methods_valid_and_ordered(ti, lam):
 
 def test_samples_are_reproducible():
     prob = Problem(THEMES[0], TAB, Config(K=8))
-    a = [s.states for s in sample(prob, "markov", n=5)]
-    b = [s.states for s in sample(prob, "markov", n=5)]
+    a = [s.states for s in sample(prob, "local_norm", n=5)]
+    b = [s.states for s in sample(prob, "local_norm", n=5)]
     assert a == b
 
 
@@ -257,3 +259,18 @@ def test_pitch_combinations_cover_all_states():
     assert prob.S == 3 * len(prob.P)
     assert sorted(itertools.chain.from_iterable([(p, k) for k in range(3)] for p in prob.P)) == sorted(
         (int(prob.pitch_of[s]), int(prob.kind_of[s])) for s in range(prob.S))
+
+
+@pytest.mark.parametrize("ti", range(3))
+def test_zero_bounds_baselines_are_valid(ti):
+    """max_big_leaps = 0 and max_rests = 0 (counter dimension 1): the measure boundary must respect the bounds."""
+    cfg = Config(K=8, G2=True, big_leap=2, max_big_leaps=0, G3=True, max_rests=0)
+    prob = Problem(THEMES[ti], TAB, cfg)
+    dp = solve_dp(prob)
+    g = greedy(prob)
+    assert dp.feasible == g.feasible
+    if dp.feasible:
+        assert_valid(prob, dp, cfg)
+        assert_valid(prob, g, cfg)
+        for s in sample(prob, "uniform", n=20):
+            assert_valid(prob, s, cfg)

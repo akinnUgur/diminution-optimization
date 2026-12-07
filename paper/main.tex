@@ -1,0 +1,37 @@
+% IEEE conference format. Compile with pdfLaTeX + BibTeX (e.g. upload the paper/ folder to Overleaf).
+\documentclass[conference]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{cite}
+\usepackage{url}
+\usepackage{xcolor}
+\graphicspath{{figures/}}
+
+\begin{document}
+
+\title{Melodic Diminution as Constrained Integer Optimization:\\
+Exact Dynamic Programming, ILP, and Exact Constrained Sampling}
+
+\author{\IEEEauthorblockN{Uğur Akın}
+\IEEEauthorblockA{CSE 5013 Optimization Theory, term project\\
+Code: \url{https://github.com/akinnUgur/diminution-optimization}}}
+
+\maketitle
+
+\input{sections/abstract}
+\input{sections/introduction}
+\input{sections/related_work}
+\input{sections/formulation}
+\input{sections/method}
+\input{sections/setup}
+\input{sections/results}
+\input{sections/conclusion}
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}
