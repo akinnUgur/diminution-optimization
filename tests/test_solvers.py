@@ -274,3 +274,40 @@ def test_zero_bounds_baselines_are_valid(ti):
         assert_valid(prob, g, cfg)
         for s in sample(prob, "uniform", n=20):
             assert_valid(prob, s, cfg)
+
+
+# ---------------------------------------------------------------------------
+# Rest model (E7)
+# ---------------------------------------------------------------------------
+
+
+def test_rest_none_keeps_node_scores():
+    """Regression guard: the default (rest = "none") scores are the original R."""
+    prob = Problem(THEMES[0], TAB, Config(K=8))
+    on = prob.kind_of == 0
+    for t in range(prob.T):
+        pos = t % prob.Q
+        expected = np.where(on, TAB.log_r(pos), TAB.log_not_r(pos))
+        ok = prob.node_ok[t]
+        assert np.allclose(prob.node_score[t][ok], expected[ok])
+
+
+def test_rest_model_breaks_hold_rest_tie():
+    prob = Problem(THEMES[0], TAB, Config(K=8, rest="phrase"))
+    t = next(t for t in range(1, prob.T) if t not in prob.skeleton)
+    p = prob.P[0]
+    assert prob.node_score[t, prob.state(p, 1)] != prob.node_score[t, prob.state(p, 2)]
+
+
+@pytest.mark.parametrize("rest", ["measure", "phrase"])
+@pytest.mark.parametrize("K", [4, 8])
+@pytest.mark.parametrize("ti", range(len(QUICK_THEMES)))
+def test_dp_equals_ilp_rest(ti, K, rest):
+    cfg = Config(K=K, rest=rest)
+    prob = Problem(QUICK_THEMES[ti], TAB, cfg)
+    dp, ilp = solve_dp(prob), solve_ilp(prob)
+    assert dp.feasible == ilp.feasible
+    if dp.feasible:
+        assert dp.score == pytest.approx(ilp.score, abs=TOL)
+        assert_valid(prob, dp, cfg)
+        assert_valid(prob, ilp, cfg)

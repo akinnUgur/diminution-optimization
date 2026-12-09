@@ -99,3 +99,60 @@ def test_processed_data_present():
     assert len(load_themes("bach")) == config.N_BACH
     tab = Tables.load()
     assert set(tab.counts) == {"major", "minor"} and tab.Q == config.TICKS_PER_MEASURE
+
+
+# ---------------------------------------------------------------------------
+# Rest model (E7): q = P(rest | no onset) per (measure-in-phrase, position)
+# ---------------------------------------------------------------------------
+
+import numpy as np
+
+REST_DATA = [([[0, 4, 60], [8, 4, 62]], 0, 16)]      # rests at ticks 4-7 and 12-15
+
+
+def _rest_tables(rhythm=REST_DATA):
+    return count_tables([("major", [60, 62])], rhythm, alpha=0.1)
+
+
+def test_count_tables_rest_counts_without_pickup():
+    tab = _rest_tables()
+    assert tab.off_ticks[0].sum() == 14 and tab.rest_ticks[0].sum() == 8
+    assert list(np.flatnonzero(tab.rest_ticks[0])) == [4, 5, 6, 7, 12, 13, 14, 15]
+    assert tab.off_ticks[1:].sum() == 0
+
+
+def test_count_tables_rest_counts_pickup_goes_to_last_phrase_row():
+    tab = _rest_tables([([[12, 4, 60], [16, 16, 62]], 12, 32)])
+    assert list(np.flatnonzero(tab.off_ticks[3])) == [13, 14, 15]     # anacrusis measure -> row 3
+    assert tab.rest_ticks.sum() == 0 and tab.off_ticks[0].sum() == 15   # first full measure -> row 0
+
+
+def test_rest_term_values_and_pooling():
+    tab = _rest_tables()
+    assert tab.rest_term(0, 4, 0, "phrase") == 0.0                    # ON: no rest term
+    assert tab.rest_term(2, 4, 0, "none") == 0.0
+    assert tab.rest_term(2, 4, 0, "phrase") == pytest.approx(math.log(1 - 1e-6))   # q clipped at 1 - eps
+    assert tab.rest_term(1, 4, 0, "phrase") == pytest.approx(math.log(1e-6))       # HOLD: log(1 - q)
+    assert tab.rest_term(1, 1, 0, "phrase") == pytest.approx(math.log(1 - 1e-6))   # q = 0 at tick 1
+    assert math.isfinite(tab.rest_term(2, 4, 2, "phrase"))            # empty cell stays finite
+    assert tab.q(4, 5, "phrase") == tab.q(4, 1, "phrase")             # bar 5 -> row 1
+    two = _rest_tables(REST_DATA + [([[0, 32, 60]], 0, 32)])          # one note held through both bars
+    assert two.q(4, 0, "phrase") == pytest.approx(0.5)               # row 0: 1 rest / 2 off ticks
+    assert two.q(4, 1, "phrase") == pytest.approx(1e-6)              # row 1: 0 rests / 1 off tick
+    assert two.q(4, 0, "measure") == pytest.approx(1 / 3)            # rows pooled: 1 rest / 3 off ticks
+
+
+def test_tables_roundtrip_keeps_rest_counts(tmp_path):
+    tab = _rest_tables()
+    tab.save(tmp_path / "t.json")
+    back = Tables.load(tmp_path / "t.json")
+    assert np.array_equal(back.rest_ticks, tab.rest_ticks) and np.array_equal(back.off_ticks, tab.off_ticks)
+
+
+def test_tables_without_rest_counts():
+    n = 72 - 55 + 1
+    tab = Tables(55, 72, {"major": np.ones((n, n)), "minor": np.ones((n, n))}, 0.1,
+                 onsets=np.ones(16), counted=np.full(16, 2.0))
+    assert tab.rest_term(2, 3, 0, "none") == 0.0
+    with pytest.raises(ValueError):
+        tab.rest_term(2, 3, 0, "phrase")

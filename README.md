@@ -109,6 +109,7 @@ python -m experiments.e3_scaling     # E3: scaling of DP vs ILP in length and pi
 python -m experiments.e4_style       # E4: style test, Essen tables on Bach sopranos (~10 s; table: results/e4_table.md)
 python -m experiments.e5_showcase    # E5: showcase, Twinkle Twinkle (MIDI: results/e5_midi/, figure: figures/e5_twinkle.png)
 python -m experiments.e6_tau         # E6: temperature sweep of exact sampling (~20 s; table: results/e6_table.md)
+python -m experiments.e7_rests       # E7: rest model ablation, not in the paper (~80 s; table: results/e7_table.md)
 ```
 
 E2 and E3 measure running times, so run each one on its own on an otherwise idle machine.
@@ -198,7 +199,7 @@ src/
   render.py      # MIDI, accompaniment, piano roll
   showcase.py    # hand-entered showcase themes (Twinkle Twinkle = the theme of Mozart's K. 265)
 listen/          # listening page (index.html, app.js, style.css, data.js)
-experiments/     # experiment scripts (verify_dp_ilp.py, e0_ablation.py … e6_tau.py, build_listening.py, graphical_abstract.py)
+experiments/     # experiment scripts (verify_dp_ilp.py, e0_ablation.py … e7_rests.py, build_listening.py, graphical_abstract.py)
 tests/           # pytest tests
 data/processed/  # processed data (tables, test themes)
 results/         # raw results (CSV)

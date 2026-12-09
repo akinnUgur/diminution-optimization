@@ -1,3 +1,7 @@
+import math
+
+import pytest
+
 from src.metrics import interval_patterns, melody_similarity
 
 TWINKLE = [60, 60, 67, 67, 69, 69, 67, 65, 65, 64, 64, 62, 62, 60]
@@ -102,3 +106,24 @@ def test_theme_melody_round_trip():
     assert mel[6] == (62, "REST") and mel[14] == (64, "REST")
     assert note_durations(mel) == [4, 2, 6]
     assert variety(mel)["n_durations"] == 3 and variety(mel)["rhythm_patterns"] == 1.0
+
+
+def test_rest_regions():
+    from src.metrics import rest_regions
+    bar0 = [(60, "ON")] + [(60, "HOLD")] * 7 + [(60, "REST")] * 4 + [(62, "ON")] + [(62, "HOLD")] * 3
+    bar1 = [(64, "ON")] + [(64, "HOLD")] * 15
+    reg = rest_regions(bar0 + bar1, Q=16)
+    assert reg["rest_share"] == pytest.approx(4 / 32)
+    assert reg["rest_beat3"] == pytest.approx(4 / 8)
+    assert math.isnan(reg["rest_phrase_end"])              # no measure with index 3 mod 4
+    assert reg["rest_other"] == 0.0
+    assert reg["rest_mean_len"] == 4.0                     # one rest of 4 ticks
+    short = bar0[:4] + [(60, "REST")] + [(60, "ON")] + [(60, "REST")] * 2 + bar0[8:] + bar1
+    assert rest_regions(short, Q=16)["rest_mean_len"] == pytest.approx((1 + 6) / 2)   # ticks 6-11 form one 6-tick rest
+    assert math.isnan(rest_regions(bar1 + bar1, Q=16)["rest_mean_len"])   # no rest at all
+
+
+def test_config_rejects_unknown_rest_model():
+    from src.model import Config
+    with pytest.raises(ValueError):
+        Config(rest="bogus")

@@ -103,7 +103,9 @@ def toy_tables(seed=0, q=4):
     n = hi - lo + 1
     counts = {m: rng.integers(0, 20, (n, n)).astype(float) for m in ("major", "minor")}
     r = rng.uniform(0.05, 0.95, q)
-    return Tables(lo, hi, counts, 0.1, onsets=np.round(r * 1000), counted=np.full(q, 1000.0))
+    rest_q = rng.uniform(0.05, 0.95, (4, q))
+    return Tables(lo, hi, counts, 0.1, onsets=np.round(r * 1000), counted=np.full(q, 1000.0),
+                  rest_ticks=np.round(rest_q * 1000), off_ticks=np.full((4, q), 1000.0))
 
 
 def all_melodies(T, P, skeleton):
@@ -148,11 +150,12 @@ EXACT_CASES = [
     (Config(K=4, lam=0.0), 2.0),
     (Config(K=3, lam=0.5, G2=True, big_leap=2, max_big_leaps=1, G3=True, max_rests=1), 1.0),
     (Config(lam=1.0, G1=False), 1.0),
+    (Config(K=3, lam=0.5, rest="phrase"), 1.0),
 ]
 
 
 @pytest.mark.parametrize("seed", [0, 1])
-@pytest.mark.parametrize("cfg,tau", EXACT_CASES, ids=["K3", "K3_tau0.5", "K4_tau2", "G1G2G3", "noG1"])
+@pytest.mark.parametrize("cfg,tau", EXACT_CASES, ids=["K3", "K3_tau0.5", "K4_tau2", "G1G2G3", "noG1", "rest"])
 def test_samples_follow_the_exact_distribution(cfg, tau, seed):
     tab = toy_tables(seed)
     prob = Problem(THEME4, tab, cfg, P=P4)
@@ -204,7 +207,7 @@ def test_small_tau_gives_the_dp_optimum(ti, K, lam):
         assert s.score == pytest.approx(dp.score, abs=TOL)
 
 
-@pytest.mark.parametrize("cfg", [c for c, _ in EXACT_CASES], ids=["K3", "K3b", "K4", "G1G2G3", "noG1"])
+@pytest.mark.parametrize("cfg", [c for c, _ in EXACT_CASES], ids=["K3", "K3b", "K4", "G1G2G3", "noG1", "rest"])
 def test_small_tau_samples_the_optima_uniformly(cfg):
     """Brute force: with tau -> 0 every sample is in the set of optima, and ties are drawn equally often."""
     tab = toy_tables(0)

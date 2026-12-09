@@ -4,7 +4,8 @@ A melody is one state per tick. State index s = 3 * i + kind, where i indexes
 P and kind is ON / HOLD / REST. mem(s) = P[i] for every kind.
 
 Objective (maximised): J = sum_t node[t, s_t] + sum_{t>=1} trans[s_{t-1}, s_t]
-    node  = w_R * (log r(pos) if ON else log(1 - r(pos)))  +  lam * match
+    node  = w_R * (log r(pos) if ON else log(1 - r(pos))  [+ rest term, cfg.rest != "none"])  +  lam * match
+    rest term (E7) = log(1 - q) for HOLD, log q for REST, q = P(rest | no onset) from the corpus
     match = 1 on a weak-beat tick where the theme starts a note and the variation sounds its pitch
             (cfg.match = "sounding": on every weak-beat tick where it sounds the theme's sounding pitch, v1)
     trans = log P_pitch(p' | mem(s)) if s' is ON else 0
@@ -18,7 +19,7 @@ import numpy as np
 
 from .config import scale_of
 from .data import Theme
-from .tables import Tables
+from .tables import REST_MODELS, Tables
 
 ON, HOLD, REST = 0, 1, 2
 KIND_NAMES = ("ON", "HOLD", "REST")
@@ -40,6 +41,13 @@ class Config:
     min_max_leap: int = 7       # L5: max_leap = max(min_max_leap, largest skeleton leap)
     match: str = "onset"        # E: "onset" = theme notes starting on weak beats (current, v2)
                                 #    "sounding" = every weak-beat tick where the theme sounds (v1, ablation)
+    rest: str = "none"          # rest model (E7): "none" = HOLD and REST score the same (paper's model),
+                                #    "measure" = + log q / log(1 - q) with q per metric position,
+                                #    "phrase" = q per (measure mod 4, metric position)
+
+    def __post_init__(self) -> None:
+        if self.rest not in REST_MODELS:
+            raise ValueError(f"unknown rest model {self.rest!r}, expected one of {REST_MODELS}")
 
     def local_only(self) -> Config:
         """Same config without global constraints (DP-local / Viterbi)."""
@@ -145,6 +153,9 @@ class Problem:
         for t in range(T):
             pos = t % self.Q
             score[t] = np.where(self.kind_of == ON, tab.log_r(pos), tab.log_not_r(pos)) * cfg.w_R
+            if cfg.rest != "none":
+                extra = [tab.rest_term(k, pos, t // self.Q, cfg.rest) for k in (ON, HOLD, REST)]
+                score[t] += np.array(extra)[self.kind_of] * cfg.w_R
             th = self.match_target.get(t)
             if th is not None and cfg.lam != 0.0:
                 match = (self.kind_of != REST) & (self.pitch_of == th)

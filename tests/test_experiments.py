@@ -139,3 +139,20 @@ def test_e5_runs_and_is_consistent():
     assert by["dp_K16_lam0"]["n_durations"] == 1                 # K = 16: every tick a sixteenth
     assert by["theme"]["melody_sim"] == 1.0
     assert "Mozart" in e5.table_md(rows, extra)
+
+
+def test_e7_runs_and_is_consistent():
+    from experiments import e6_tau as e6
+    from experiments import e7_rests as e7
+    tab = Tables.load()
+    theme = load_themes()[0].truncate(2)
+    rows = e7.run_theme(theme, tab, n=20)
+    by = {r["method"]: r for r in rows}
+    assert set(by) == {f"{r}/{m}" for r in e7.RESTS for m in ("dp", "tau1")} | {"theme"}
+    assert all(r["problems"] == "" for r in rows)
+    e6_rows = {r["method"]: r for r in e6.run_theme(theme, tab, taus=(1.0,), n=20)}
+    assert by["none/tau1"]["rest_share_mean"] == e6_rows["tau1"]["rest_share_mean"]   # same model, same seed
+    assert by["phrase/tau1"]["rest_share_mean"] < by["none/tau1"]["rest_share_mean"]
+    assert {"rest_beat3_mean", "rest_phrase_end_mean", "rest_other_mean"} <= set(by["theme"])
+    md = e7.table_md(e7.summarize(rows), 1)
+    assert "E7" in md and "**Theme**" in md

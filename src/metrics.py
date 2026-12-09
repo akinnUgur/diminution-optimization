@@ -232,11 +232,39 @@ def check_constraints(mel: Decoded, theme: Theme, cfg, Q: int = 16, P: set[int] 
 # ---------------------------------------------------------------------------
 
 
+def rest_regions(mel: Decoded, Q: int = 16) -> dict[str, float]:
+    """Share of REST ticks overall and per region (E7): beat 3 (positions Q/2 .. 3Q/4 - 1),
+    phrase end (measures with index 3 mod 4) and the other ticks; rest_mean_len = mean length of a
+    run of consecutive REST ticks. nan for an empty region / a melody without rests."""
+    def share(ticks):
+        return sum(mel[t][1] == "REST" for t in ticks) / len(ticks) if ticks else float("nan")
+
+    T = len(mel)
+    beat3 = [t for t in range(T) if Q // 2 <= t % Q < 3 * Q // 4]
+    end = [t for t in range(T) if (t // Q) % 4 == 3]
+    other = [t for t in range(T) if t not in set(beat3) | set(end)]
+    runs, n = [], 0
+    for _, k in mel:
+        if k == "REST":
+            n += 1
+        elif n:
+            runs.append(n)
+            n = 0
+    runs += [n] if n else []
+    return {"rest_share": share(range(T)), "rest_beat3": share(beat3),
+            "rest_phrase_end": share(end), "rest_other": share(other),
+            "rest_mean_len": sum(runs) / len(runs) if runs else float("nan")}
+
+
 def objective(mel: Decoded, theme: Theme, tables: Tables, cfg, Q: int = 16) -> dict[str, float]:
     """Recompute J = M + w_R R + lam E from the definitions. Returns all parts."""
     T = len(mel)
     on = match_ticks(theme, T, Q, getattr(cfg, "match", "onset"))
     M = sum(tables.log_p(theme.mode, mel[t - 1][0], mel[t][0]) for t in range(1, T) if mel[t][1] == "ON")
     R = sum(tables.log_r(t % Q) if k == "ON" else tables.log_not_r(t % Q) for t, (_, k) in enumerate(mel))
+    rest = getattr(cfg, "rest", "none")
+    if rest != "none":
+        kinds = {"ON": 0, "HOLD": 1, "REST": 2}
+        R += sum(tables.rest_term(kinds[k], t % Q, t // Q, rest) for t, (_, k) in enumerate(mel))
     E = sum(1 for t, (p, k) in enumerate(mel) if t in on and k != "REST" and p == on[t])
     return {"M": M, "R": R, "E": E, "J": M + cfg.w_R * R + cfg.lam * E}
