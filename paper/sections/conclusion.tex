@@ -12,15 +12,16 @@ optimum, however, is monotonous, because the objective rewards the most typical
 melody. Exact constrained sampling solves an entropy-regularized version of the
 same problem exactly; at $\tau = 1$ its melodies come close to the themes in all
 five variety measures, at about a third of the loss of the usual locally
-normalized sampler.
+normalized sampler. Writing the melody as events with durations keeps all of
+this, including exactness and the DP's speed advantage, and brings the
+samples' rests and note durations close to the themes'.
 
 The work has clear limitations.
 \begin{itemize}
   \item \emph{The objective.} A pitch bigram and a per-tick rhythm model know
   nothing about phrases, harmony or motifs, and they reward typicality, not
-  interest. Holding a note and resting score the same, so all samplers rest
-  about four times as often as the themes. A separate rest probability estimated
-  from the corpus would remove this tie.
+  interest. The event model fixes the rests, but under a fixed $K = 8$ it
+  hardly rests at all, and its ILP is slower than the grid model's.
   \item \emph{A fixed note count.} Real variations are dense in some measures
   and calm in others, but G1 forces exactly $K$ notes into every measure.
   Allowing between $K_{\min}$ and $K_{\max}$ notes per measure, or one budget for

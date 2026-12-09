@@ -202,6 +202,42 @@ def figure(summary: list[dict], hists: list[dict], path: Path) -> None:
     plt.close(fig)
 
 
+def paper_figure(hists: list[dict], path: Path) -> None:
+    """Single-column figure for the paper: (a) note durations, (b) rest lengths; no G1, tau = 1."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    pooled: dict[str, dict[str, Counter]] = {}
+    for h in hists:
+        for method, hh in h.items():
+            for k, c in hh.items():
+                pooled.setdefault(method, {}).setdefault(k, Counter()).update(c)
+    series = [("theme", "Themes", "#8c8c8c"), ("grid/free/tau1", "Grid model", "#257de0"),
+              ("event/free/tau1", "Event model", "#f47230")]
+    xs = list(range(1, 13))
+    fig, axes = plt.subplots(2, 1, figsize=(3.5, 3.6), sharex=True)
+    width = 0.28
+    for ax, (k, title) in zip(axes, [("dur", "(a) Note durations"), ("rest", "(b) Rest lengths")]):
+        for i, (m, label, color) in enumerate(series):
+            c = pooled[m][k]
+            tot = sum(c.values()) or 1
+            ax.bar(np.arange(len(xs)) + (i - 1) * width, [c[x] / tot for x in xs], width, label=label, color=color,
+                   edgecolor="white", linewidth=0.4)
+        ax.set_title(title, fontsize=8, loc="left")
+        ax.set_ylabel("share", fontsize=7)
+        ax.tick_params(labelsize=7)
+        ax.spines[["top", "right"]].set_visible(False)
+    axes[1].set_xticks(range(len(xs)))
+    axes[1].set_xticklabels(xs)
+    axes[1].set_xlabel("length in sixteenths", fontsize=7)
+    axes[0].legend(frameon=False, fontsize=7)
+    fig.tight_layout(h_pad=0.6)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=300, bbox_inches="tight")
+    plt.close(fig)
+
+
 def write_csv(path: Path, rows: list[dict]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fields = list(dict.fromkeys(k for r in rows for k in r))
@@ -227,6 +263,7 @@ def main() -> int:
     md = table_md(summary)
     (OUT_R / "e8_table.md").write_text(md, encoding="utf-8", newline="\n")
     figure(summary, hists, OUT_F / "e8_compare.png")
+    paper_figure(hists, OUT_F / "e8_rhythm.png")
     print(md)
     for s in summary:
         print(s["method"], "rest lengths:", s["rest_len_hist"])

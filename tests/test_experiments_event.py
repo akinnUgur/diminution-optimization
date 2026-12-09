@@ -130,3 +130,11 @@ def test_e0_positions_do_not_report_grid_log_odds(B):
 def test_e1_midi_dir_is_per_model(B):
     from experiments import e1_lambda as e1
     assert "event" in e1.midi_dir(False).parts
+
+
+def test_e8_paper_figure(tmp_path):
+    from experiments import e8_compare as e8
+    _, hist = e8.run_theme(load_themes()[0].truncate(4), n=20)
+    path = tmp_path / "r.png"
+    e8.paper_figure([hist], path)
+    assert path.stat().st_size > 0

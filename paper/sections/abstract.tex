@@ -19,7 +19,10 @@ the objective rewards typicality. We therefore also sample exactly from the
 Boltzmann distribution over feasible melodies, which solves an
 entropy-regularized version of the problem. At temperature 1 the samples come
 close to the variety of the themes at about a third of the loss of the usual
-locally normalized sampler.\par}
+locally normalized sampler. Finally, a semi-Markov event model that chooses
+notes and rests together with their durations keeps the same exact methods and
+removes the grid model's main rhythmic flaw: its samples rest in quarters
+rather than single sixteenths.\par}
 
 \begin{IEEEkeywords}
 integer linear programming, dynamic programming, resource-constrained shortest

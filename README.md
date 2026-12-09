@@ -111,12 +111,12 @@ python -m experiments.e4_style       # E4: style test, Essen tables on Bach sopr
 python -m experiments.e5_showcase    # E5: showcase, Twinkle Twinkle (MIDI: results/e5_midi/, figure: figures/e5_twinkle.png)
 python -m experiments.e6_tau         # E6: temperature sweep of exact sampling (~20 s; table: results/e6_table.md)
 python -m experiments.e7_rests       # E7: rest model ablation, not in the paper (~80 s; table: results/e7_table.md)
-python -m experiments.e8_compare     # E8: grid model vs event model, not in the paper (table: results/event/e8_table.md)
+python -m experiments.e8_compare     # E8: grid model vs event model, Section VII of the paper (table: results/event/e8_table.md, figure: figures/event/e8_rhythm.png)
 ```
 
 E2 and E3 measure running times, so run each one on its own on an otherwise idle machine.
 
-### Event model (not in the paper)
+### Event model (Section VII of the paper)
 
 `src/event/` is a second model of the same problem: a melody is a sequence of *events* (a note or a rest,
 with its duration) instead of one ON / HOLD / REST label per tick. It has the same solvers (counter DP,

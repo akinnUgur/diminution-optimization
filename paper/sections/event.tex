@@ -1,0 +1,126 @@
+\section{An Event Model for Rests}
+\label{sec:event}
+
+\subsection{Why the grid model rests in sixteenths}
+Section~\ref{sec:results} showed that every sampler rests far more often than
+the themes. The cause runs deeper than the tie between \textsc{hold} and
+\textsc{rest}. The grid model decides each tick on its own and does not
+remember how long the current rest has lasted. In the model's own distribution
+(no G1, $\tau = 1$, E8 below), half of all rests last a single sixteenth and
+only 7\% last four or more, while in the themes the most common rest is a
+quarter (four ticks, two thirds of all rests). Retuning the per-tick scores
+mainly changes how fast the lengths fall off. To put the peak at four,
+each tick would need to know how many rest ticks precede it, with separate
+start and continue states at every position. That is a semi-Markov model in
+disguise, so we write it directly.
+
+\subsection{The model}
+A melody is a sequence of \emph{events} $e_i = (s_i, d_i, k_i, p_i)$ with start
+tick $s_i$, duration $1 \le d_i \le D$, kind $k_i \in \{\text{note},
+\text{rest}\}$ and pitch $p_i$ (a rest carries the pitch of the note before it,
+as in the grid model). The events tile the grid: $s_1 = 0$,
+$s_{i+1} = s_i + d_i$, and the last event ends at $T$. The first event is a note,
+two rests never follow each other (so every melody has exactly one spelling),
+every skeleton tick $t \in \mathcal{W}$ starts a note of pitch $\sigma_t$, and no
+event extends across a skeleton tick. We use $D = 16$, which excludes 7 of the
+96{,}594 notes of the training corpus.
+
+$M$ and $E$ are the same as in Section~\ref{sec:formulation}. The rhythm term
+scores whole events:
+\begin{multline}
+  R = \sum_i \Bigl[\log P\bigl(k_i \mid k_{i-1}, \mathrm{row}(s_i), \mathrm{pos}(s_i)\bigr)\\
+      + \log P\bigl(d_i \mid k_i, \mathrm{pos}(s_i)\bigr)\Bigr],
+  \label{eq:event-r}
+\end{multline}
+where $\mathrm{row}(t)$ is the measure index modulo 4, the place in a four-bar
+phrase. After a note, a rest follows with probability
+$q(\mathrm{row}, \mathrm{pos})$; after a rest a note is certain; the first
+event has no kind term. Both tables are counted from the training corpus with
+add-$0.1$ smoothing for the durations. The phrase row lets the model learn that
+rests gather at phrase ends: $q$ is 0.43 on beat 3 of a phrase's last measure
+and 0.02 on beat 3 of its first.
+
+\subsection{Solving it}
+The event model is again a longest path problem in a layered graph, now with
+two kinds of node. A \emph{boundary} node $(t, m, r)$ says that an event ends
+at tick $t$ with last pitch $m$ and $r$ telling whether that event was a rest;
+a \emph{note-start} node $(t, p)$ says that a note of pitch $p$ starts at $t$.
+A pitch edge leads from $(t, m, r)$ to $(t, p)$ and carries the bigram score;
+a duration edge leads from $(t, p)$ to $(t+d, p, 0)$; a rest edge leads from
+$(t, m, 0)$ to $(t+d, m, 1)$. With $2|P| + |P| = 3|P|$ nodes per tick the graph
+has the same number of nodes as the grid model, but up to $D$ edges leave each
+node.
+
+The counter DP, the ILP and the exact sampler of Section~\ref{sec:method} carry
+over unchanged in principle. The only new case is an event that crosses a bar
+line under G1. It may leave a measure only when that measure already has $K$
+onsets, the counter then restarts, and it may not cover a whole later measure
+(that measure would have no onset). G2 is unchanged, and G3 now counts rest
+events, not rest ticks. If $R$ is replaced by the grid model's per-tick score
+summed over the ticks of each event and $D \ge T$, the event model describes
+exactly the grid model's melodies with the same scores; our tests check that it
+then returns the grid model's optimum and the same $\log Z$.
+
+\subsection{Results}
+We reran E0--E6 with the event model and compared the two models on the same
+40 themes in a new experiment, E8 ($\lambda = 0$; the DP optimum and 100 exact
+samples at $\tau = 1$ per theme). The computational picture stays the same. The
+counter DP and the ILP agreed in all 480 cases of our verification run and in
+every case of E2 and E3. The LP relaxation was integral in 239 of 240 E3
+instances (grid model: 238). The DP takes about as long as before (0.08\,s per
+theme in E2); the ILP has fewer variables but is slower, so the DP's median
+speed-up grows from 12.4 to 19.5. In E2, exact samples at $\tau = 1$ still
+lose less than half as much as locally normalized ones (5.6 against 11.6 per
+measure at $K = 8$, $\lambda = 0$).
+
+\begin{table}[t]
+\centering
+\caption{E8: rests and rhythm of the two models (40 themes, $\lambda = 0$;
+$\tau = 1$: mean of 100 exact samples per theme). Rest length is in sixteenths;
+phrase end = measures 4 and 8. TV = total variation distance between the pooled
+histogram and the themes' (0 = same).}
+\label{tab:event}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+ & & rest & rest & rest at & TV note & TV rest \\
+ & & share & length & phrase end & durations & lengths \\
+\midrule
+\multicolumn{2}{@{}l}{Themes} & 0.055 & 4.6 & 0.150 & 0 & 0 \\
+\midrule
+$K = 8$, $\tau = 1$ & grid  & 0.251 & 1.1 & 0.248 & 0.555 & 0.940 \\
+                    & event & 0.003 & 2.1 & 0.008 & 0.489 & 0.747 \\
+\midrule
+no G1, optimum      & grid  & 0     & --  & 0     & 0.474 & -- \\
+                    & event & 0.030 & 4.0 & 0.103 & 0.475 & 0.333 \\
+no G1, $\tau = 1$   & grid  & 0.354 & 1.9 & 0.351 & 0.479 & 0.807 \\
+                    & event & 0.031 & 3.5 & 0.087 & \textbf{0.052} & \textbf{0.172} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{e8_rhythm.png}
+\caption{E8: note durations and rest lengths without G1 at $\tau = 1$ (100
+exact samples per theme, 40 themes), as shares of all notes or rests.}
+\label{fig:event}
+\end{figure}
+
+Table~\ref{tab:event} and Fig.~\ref{fig:event} show the musical difference.
+Without G1, the event model's samples rest on 3\% of the ticks (themes: 5.5\%,
+grid model: 35\%), their most common rest is a quarter, and their distributions
+of note durations and rest lengths are close to the themes': the total
+variation distance drops from 0.48 to 0.05 for durations and from 0.81 to 0.17
+for rests. The rests also move to the phrase ends, as in the themes, and the
+optimum itself now contains a few quarter rests. The pitch side is unaffected,
+since $M$ is shared: melody similarity (0.069) and musicality ($-1.71$) are the
+same in both models.
+
+Under G1 with $K = 8$ the gain is smaller. The optimum is the same in both
+models, eight eighth notes per measure with no rest. In the exact samples the
+event model almost never rests (0.3\% of the ticks): an eighth-note texture
+leaves little room for the quarter rests it has learned. Its note durations are
+only slightly closer to the themes'. Choosing $K$ per measure, or a range for it
+(Section~\ref{sec:conclusion}), would let the event model use its rests.
