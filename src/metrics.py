@@ -180,8 +180,10 @@ def allowed_pitches(theme: Theme, pad: int) -> set[int]:
 
 
 def check_constraints(mel: Decoded, theme: Theme, cfg, Q: int = 16, P: set[int] | None = None) -> list[str]:
-    """Return a list of violated constraints (empty = valid). ``cfg`` is a model.Config."""
+    """Return a list of violated constraints (empty = valid). ``cfg`` is a model.Config or an
+    event.model.EventConfig (then G3 counts rest events, and every event lasts at most d_max)."""
     errors: list[str] = []
+    event_model = getattr(cfg, "model", "grid") == "event"
     T = theme.n_measures * Q
     if len(mel) != T:                                                       # L1
         return [f"L1: length {len(mel)} != {T}"]
@@ -221,9 +223,21 @@ def check_constraints(mel: Decoded, theme: Theme, cfg, Q: int = 16, P: set[int] 
             if leaps > cfg.max_big_leaps:
                 errors.append(f"G2: measure {b} has {leaps} big leaps")
         if cfg.G3:
-            rests = sum(mel[t][1] == "REST" for t in ticks)
+            if event_model:     # rest events starting in the measure
+                rests = sum(mel[t][1] == "REST" and (t == 0 or mel[t - 1][1] != "REST") for t in ticks)
+            else:               # rest ticks
+                rests = sum(mel[t][1] == "REST" for t in ticks)
             if rests > cfg.max_rests:
                 errors.append(f"G3: measure {b} has {rests} rests")
+    if event_model:             # event length: every note (ON + HOLDs) and every rest run <= d_max
+        run, kind = 0, None
+        for t, (_, k) in enumerate(mel + [(0, "ON")]):
+            if k == "HOLD" or (k == "REST" and kind == "REST"):
+                run += 1
+                continue
+            if kind is not None and run > cfg.d_max:
+                errors.append(f"d_max: {kind} event ending at t={t} lasts {run} > {cfg.d_max}")
+            run, kind = 1, k
     return errors
 
 
@@ -261,10 +275,31 @@ def objective(mel: Decoded, theme: Theme, tables: Tables, cfg, Q: int = 16) -> d
     T = len(mel)
     on = match_ticks(theme, T, Q, getattr(cfg, "match", "onset"))
     M = sum(tables.log_p(theme.mode, mel[t - 1][0], mel[t][0]) for t in range(1, T) if mel[t][1] == "ON")
+    E = sum(1 for t, (p, k) in enumerate(mel) if t in on and k != "REST" and p == on[t])
+    if getattr(cfg, "model", "grid") == "event" and cfg.rhythm == "event":
+        R = event_rhythm(mel, theme, tables, Q)
+        return {"M": M, "R": R, "E": E, "J": M + cfg.w_R * R + cfg.lam * E}
     R = sum(tables.log_r(t % Q) if k == "ON" else tables.log_not_r(t % Q) for t, (_, k) in enumerate(mel))
     rest = getattr(cfg, "rest", "none")
     if rest != "none":
         kinds = {"ON": 0, "HOLD": 1, "REST": 2}
         R += sum(tables.rest_term(kinds[k], t % Q, t // Q, rest) for t, (_, k) in enumerate(mel))
-    E = sum(1 for t, (p, k) in enumerate(mel) if t in on and k != "REST" and p == on[t])
     return {"M": M, "R": R, "E": E, "J": M + cfg.w_R * R + cfg.lam * E}
+
+
+def event_rhythm(mel: Decoded, theme: Theme, tables, Q: int = 16) -> float:
+    """The event model's R from its definition: for every event, log P(kind | previous kind, row, pos)
+    + log P(duration | kind, pos). After a note P(rest) = rho(row, pos); after a rest a note is
+    certain; the first event has no kind term. ``tables`` is an event.tables.EventTables."""
+    first_full = 0   # test themes start at a full measure (pick-up cut off in src/data.py)
+    starts = [t for t, (_, k) in enumerate(mel) if k == "ON" or (k == "REST" and (t == 0 or mel[t - 1][1] != "REST"))]
+    R, prev = 0.0, None
+    for i, t in enumerate(starts):
+        kind = mel[t][1]
+        dur = (starts[i + 1] if i + 1 < len(starts) else len(mel)) - t
+        pos, row = t % Q, (t // Q - first_full) % 4
+        if prev == "ON":
+            R += tables.log_rho(row, pos) if kind == "REST" else tables.log_not_rho(row, pos)
+        R += tables.log_dur(kind, pos, dur)
+        prev = kind
+    return R

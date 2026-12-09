@@ -26,9 +26,8 @@ import numpy as np
 
 from src import config, metrics
 from src.data import Theme, load_themes
-from src.dp import solve_dp, solve_local
-from src.model import Config, Problem
-from src.tables import Tables
+from src import backend as B
+from src.tables import Tables          # type hints; the event model uses its subclass EventTables
 
 Q = config.TICKS_PER_MEASURE
 TOL = 1e-6
@@ -49,9 +48,9 @@ def onset_positions(onsets: list[int]) -> np.ndarray:
 
 def run_theme(theme: Theme, tab: Tables, K: int) -> tuple[dict, dict]:
     """Solve one theme with DP-local and counter DP; return the CSV row and the melodies."""
-    cfg = Config(K=K, lam=0.0)
-    prob = Problem(theme, tab, cfg)
-    local, counter = solve_local(prob), solve_dp(prob)
+    cfg = B.Config(K=K, lam=0.0)
+    prob = B.Problem(theme, tab, cfg)
+    local, counter = B.solve_local(prob), B.solve_dp(prob)
     mels = {"local": prob.decode(local.states), "counter": prob.decode(counter.states)}
 
     problems = []
@@ -90,9 +89,10 @@ def position_table(themes: list[Theme], all_mels: list[dict], tab: Tables, K: in
     rows = []
     for p in range(Q):
         r = tab.r(p)
-        rows.append({"pos": p, "r": round(r, 4),
-                     # rhythm gain of an onset over a non-onset at this position
-                     "log_odds": round(math.log(r) - math.log(1 - r), 4),
+        row = {"pos": p, "r": round(r, 4)}
+        if B.current() == "grid":   # rhythm gain of an onset over a non-onset (the grid model's r(p))
+            row["log_odds"] = round(math.log(r) - math.log(1 - r), 4)
+        rows.append({**row,
                      "theme_share": round(th[p] / th.sum(), 4),
                      "dp_local_share": round(lo[p] / lo.sum(), 4),
                      f"dp_K{K}_share": round(kk[p] / kk.sum(), 4)})
@@ -203,33 +203,35 @@ def run(themes: list[Theme], tab: Tables, K: int) -> tuple[list[dict], list[dict
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
+    B.add_argument(ap)
     ap.add_argument("--K", type=int, default=8, help="K of the counter DP shown for contrast")
     ap.add_argument("--example", default=None, help="theme id for the piano roll (default: typical theme)")
     ap.add_argument("--example-measures", type=int, default=4)
     args = ap.parse_args()
+    B.use(args.model)
     K = args.K
 
     from src.render import piano_roll_panels
 
-    tab = Tables.load()
+    tab = B.load_tables()
     themes = load_themes("essen_test")
     rows, mels = run(themes, tab, K)
     pos_rows = position_table(themes, mels, tab, K)
     summary = summarize(rows, K)
 
-    R, F = config.RESULTS_DIR, config.FIGURES_DIR
+    R, F = B.results_dir(), B.figures_dir()
     write_csv(R / "e0_ablation.csv", rows)
     write_csv(R / "e0_positions.csv", pos_rows)
     write_csv(R / "e0_summary.csv", summary)
     density_figure(rows, pos_rows, K, F / "e0_density.png")
 
     i = pick_example(rows, themes, args.example)
-    B = args.example_measures
-    th = themes[i].truncate(B)
+    n_bars = args.example_measures
+    th = themes[i].truncate(n_bars)
     T = th.T
     piano_roll_panels(th, [("DP-local (no G1)", mels[i]["local"][:T], C_LOCAL),
                            (f"Counter DP (G1, K={K})", mels[i]["counter"][:T], C_K)],
-                      F / "e0_example.png", title=f"{themes[i].id}, first {B} measures, lambda = 0")
+                      F / "e0_example.png", title=f"{themes[i].id}, first {n_bars} measures, lambda = 0")
 
     for s in summary:
         print(f"{s['metric']:30s} {s['mean']:7.3f} +- {s['std']:.3f}  [{s['min']:.3f}, {s['max']:.3f}]")

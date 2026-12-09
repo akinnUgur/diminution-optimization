@@ -10,6 +10,7 @@ RESULTS_DIR = ROOT / "results"
 FIGURES_DIR = ROOT / "figures"
 
 TABLES_PATH = DATA_DIR / "tables.json"
+EVENT_TABLES_PATH = DATA_DIR / "event_tables.json"    # event model (src/event)
 THEMES_PATH = DATA_DIR / "themes.json"
 DATA_STATS_PATH = RESULTS_DIR / "data_stats.csv"
 
@@ -22,7 +23,8 @@ TEST_MAX_MEASURES = 8           # test themes are truncated to this many measure
 STORE_MAX_MEASURES = 16         # stored theme length (scaling experiment needs 16)
 MIN_MEASURES = 2
 
-ALPHA = 0.1                     # add-alpha smoothing of the pitch bigram table
+ALPHA = 0.1                     # add-alpha smoothing of the pitch bigram table (and of event durations)
+D_MAX = 16                      # event model: longest note or rest event, in ticks
 
 # Pitch classes after transposition to C major / A minor.
 MAJOR_SCALE = frozenset({0, 2, 4, 5, 7, 9, 11})

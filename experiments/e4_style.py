@@ -30,9 +30,8 @@ import numpy as np
 from experiments.e1_lambda import LAMBDAS, METRICS, evaluate, run_theme, theme_reference
 from src import config, metrics
 from src.data import Theme, load_themes
-from src.model import Config, Problem
-from src.sampling import ExactSampler
-from src.tables import Tables
+from src import backend as B
+from src.tables import Tables          # type hints; the event model uses its subclass EventTables
 
 K = 8
 N_SAMPLES = 100
@@ -40,11 +39,11 @@ TABLE_LAMBDAS = (-1, 0, 1, 3)
 
 
 def run_bach_theme(theme: Theme, tab: Tables | None = None, lambdas=LAMBDAS, n: int = N_SAMPLES) -> list[dict]:
-    tab = tab or Tables.load()
+    tab = tab or B.load_tables()
     rows = [{**r, "set": "bach", "method": "dp"} for r in run_theme(theme, K, lambdas, tab)]
-    prob = Problem(theme, tab, Config(K=K, lam=0.0))
+    prob = B.Problem(theme, tab, B.Config(K=K, lam=0.0))
     if prob.g1_valid():
-        sols = ExactSampler(prob, 1.0).sample(n)
+        sols = B.ExactSampler(prob, 1.0).sample(n)
         evs = [evaluate(prob.decode(s.states), theme, tab) for s in sols]
         bad = [s for s in sols if metrics.check_constraints(prob.decode(s.states), theme, prob.cfg)]
         rows.append({"theme": theme.id, "mode": theme.mode, "measures": theme.n_measures, "lam": 0.0,
@@ -131,16 +130,18 @@ def write_csv(path: Path, rows: list[dict]) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    B.add_argument(ap)
     ap.add_argument("--workers", type=int, default=None)
     args = ap.parse_args()
+    B.use(args.model)
     themes = load_themes("bach")
-    tab = Tables.load()
+    tab = B.load_tables()
     with ProcessPoolExecutor(max_workers=args.workers) as ex:
         rows = [r for rs in ex.map(_job, range(len(themes))) for r in rs]
     refs = [theme_reference(t, tab) for t in themes]
-    essen = _read_csv(config.RESULTS_DIR / "e1_summary.csv")
+    essen = _read_csv(B.results_dir() / "e1_summary.csv")
     summary = summarize(rows, refs, essen)
-    R = config.RESULTS_DIR
+    R = B.results_dir()
     write_csv(R / "e4_style.csv", rows)
     write_csv(R / "e4_summary.csv", summary)
     md = table_md(summary, len(themes))

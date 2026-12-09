@@ -35,12 +35,9 @@ from pathlib import Path
 import numpy as np
 
 from src import config, metrics
-from src.baselines import reachability, sample
+from src import backend as B
+from src.tables import Tables          # type hints; the event model uses its subclass EventTables
 from src.data import Theme, load_themes
-from src.dp import solve_dp
-from src.model import Config, Problem
-from src.sampling import ExactSampler
-from src.tables import Tables
 
 K, LAM = 8, 0.0
 TAUS = (0.1, 0.25, 0.5, 1.0, 2.0)
@@ -65,7 +62,7 @@ def quality(mel, theme: Theme, tab: Tables) -> dict:
             "rest_share": sum(k == "REST" for _, k in mel) / len(mel)}
 
 
-def _row(theme: Theme, method: str, dp_score: float, sols, prob: Problem, tab: Tables) -> dict:
+def _row(theme: Theme, method: str, dp_score: float, sols, prob: B.Problem, tab: Tables) -> dict:
     """Mean over the samples and values of the best one."""
     mels = [prob.decode(s.states) for s in sols]
     scores = np.array([s.score for s in sols])
@@ -85,16 +82,16 @@ def _row(theme: Theme, method: str, dp_score: float, sols, prob: Problem, tab: T
 
 
 def run_theme(theme: Theme, tab: Tables | None = None, taus=TAUS, n: int = N_SAMPLES) -> list[dict]:
-    tab = tab or Tables.load()
-    cfg = Config(K=K, lam=LAM)
-    prob = Problem(theme, tab, cfg)
+    tab = tab or B.load_tables()
+    cfg = B.Config(K=K, lam=LAM)
+    prob = B.Problem(theme, tab, cfg)
     if not prob.g1_valid():
         return [{"theme": theme.id, "method": m, "problems": "G1 invalid"} for m in METHODS]
-    dp = solve_dp(prob)
+    dp = B.solve_dp(prob)
     batches = {"dp": [dp]}
     for tau in taus:
-        batches[f"tau{tau:g}"] = ExactSampler(prob, tau).sample(n)
-    batches["localnorm"] = sample(prob, "local_norm", n, R=reachability(prob))
+        batches[f"tau{tau:g}"] = B.ExactSampler(prob, tau).sample(n)
+    batches["localnorm"] = B.sample(prob, "local_norm", n, R=B.reachability(prob))
 
     problems = []
     for name, sols in batches.items():
@@ -239,20 +236,22 @@ def figure(summary: list[dict], path: Path) -> Path:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    B.add_argument(ap)
     ap.add_argument("--workers", type=int, default=None)
     ap.add_argument("--themes", type=int, default=None, help="only the first N themes")
     args = ap.parse_args()
+    B.use(args.model)
     n = len(load_themes("essen_test")) if args.themes is None else args.themes
     t0 = time.perf_counter()
     with ProcessPoolExecutor(max_workers=args.workers) as ex:
         rows = [r for rs in ex.map(_job, range(n)) for r in rs]
     summary = summarize(rows)
-    R = config.RESULTS_DIR
+    R = B.results_dir()
     write_csv(R / "e6_tau.csv", rows)
     write_csv(R / "e6_summary.csv", summary)
     md = table_md(summary, n)
     (R / "e6_table.md").write_text(md, encoding="utf-8", newline="\n")
-    figure(summary, config.FIGURES_DIR / "e6_tau.png")
+    figure(summary, B.figures_dir() / "e6_tau.png")
     print(md)
     bad = {r["theme"]: r["problems"] for r in rows if r.get("problems")}
     for th, p in bad.items():

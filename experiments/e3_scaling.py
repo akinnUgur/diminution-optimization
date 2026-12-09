@@ -43,10 +43,8 @@ import numpy as np
 
 from src import config
 from src.data import Theme, load_themes
-from src.dp import solve_dp
-from src.ilp import solve_ilp
-from src.model import Config, Problem
-from src.tables import Tables
+from src import backend as B
+from src.tables import Tables          # type hints; the event model uses its subclass EventTables
 from src.timing import steady_process, timed
 
 K, LAM = 8, 0.0
@@ -88,16 +86,16 @@ def timed_adaptive(fn, repeats: int, slow: float):
 def run_case(theme: Theme, sweep: str, measures: int, pad: int, cset: str, repeats: int,
              time_limit: float, slow: float, tab: Tables) -> list[dict]:
     th = theme.truncate(measures)
-    cfg = Config(K=K, lam=LAM, pad=pad, **SETS[cset])
-    prob = Problem(th, tab, cfg)
+    cfg = B.Config(K=K, lam=LAM, pad=pad, **SETS[cset])
+    prob = B.Problem(th, tab, cfg)
     base = {"theme": theme.id, "sweep": sweep, "measures": measures, "pad": pad, "constraints": cset,
             "n_pitches": prob.nP, "n_states": prob.S, "T": prob.T}
     if not prob.g1_valid():
         return [{**base, "method": "dp", "status": "skipped: G1 invalid"}]
 
-    dp, (dw, dc) = timed(lambda: solve_dp(prob), repeats)
-    ilp, (iw, ic, n_runs) = timed_adaptive(lambda: solve_ilp(prob, time_limit_s=time_limit), repeats, slow)
-    lp = solve_ilp(prob, relax=True)
+    dp, (dw, dc) = timed(lambda: B.solve_dp(prob), repeats)
+    ilp, (iw, ic, n_runs) = timed_adaptive(lambda: B.solve_ilp(prob, time_limit_s=time_limit), repeats, slow)
+    lp = B.solve_ilp(prob, relax=True)
 
     problems = []
     if dp.feasible != ilp.feasible and ilp.status != "time_limit":
@@ -167,6 +165,10 @@ def table_md(summary: list[dict], n_themes: int, repeats: int, time_limit: float
              "LP gap = (J_LP − J_ILP)/|J_ILP| of the LP relaxation; fractional = share of fractional x in the LP "
              "optimum; nodes = SCIP branch-and-bound nodes; model build = Python time to create the ILP before "
              "SCIP starts.", ""]
+    if B.current() == "event":
+        lines += ["Event model: G3 counts rest events (a rest of any length counts once), not rest ticks, so "
+                  "\"tight\" is looser than in the grid model's table; ext. states = event-lattice boundary "
+                  "nodes × counters.", ""]
     head = ("| constraints | " + "{} | DP time s | ILP time s | of which model build s | ILP / DP | ext. states | "
             "ILP vars | nodes (max) | LP gap % (max) | themes with fractional LP | ILP time-limit hits |")
     sep = "|---|---|---|---|---|---|---|---|---|---|---|---|"
@@ -259,16 +261,18 @@ def write_csv(path: Path, rows: list[dict]) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    B.add_argument(ap)
     ap.add_argument("--themes", type=int, default=10)
     ap.add_argument("--repeats", type=int, default=5)
     ap.add_argument("--time-limit", type=float, default=300.0)
     ap.add_argument("--slow", type=float, default=10.0, help="ILP runs longer than this are not repeated")
     args = ap.parse_args()
+    B.use(args.model)
 
     steady = steady_process()
     print(steady, flush=True)
     themes = long_themes(args.themes)
-    tab = Tables.load()
+    tab = B.load_tables()
     todo = [(th, *c) for c in cases() for th in themes]
     rows: list[dict] = []
     t0 = time.perf_counter()
@@ -278,12 +282,12 @@ def main() -> int:
         print(f"[{i}/{len(todo)}] {time.perf_counter() - t0:.0f}s  {sweep} L={measures} pad={pad} {cset} "
               f"{th.id}: ilp {last.get('time_wall_s')}s {last.get('status')}", flush=True)
     summary = summarize(rows)
-    R = config.RESULTS_DIR
+    R = B.results_dir()
     write_csv(R / "e3_scaling.csv", rows)
     write_csv(R / "e3_summary.csv", summary)
     md = table_md(summary, len(themes), args.repeats, args.time_limit, args.slow, steady)
     (R / "e3_table.md").write_text(md, encoding="utf-8", newline="\n")
-    figure(summary, rows, config.FIGURES_DIR / "e3_scaling.png")
+    figure(summary, rows, B.figures_dir() / "e3_scaling.png")
     print(md)
     bad = [r for r in rows if r.get("problems")]
     for r in bad:

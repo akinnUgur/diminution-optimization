@@ -32,7 +32,7 @@ case is) took > 2x its median wall time are timed again at the end; the table li
 both passes. With --workers > 1 the cases run in parallel: faster, but the times are
 then not comparable and must not go into the paper.
 
-Problem size per case: n_states = |S| = 3|P|; extended_states = |S|(K+1), the counter
+Problem size per case (grid model): n_states = |S| = 3|P|; extended_states = |S|(K+1), the counter
 DP's state space (counter c1 = 0..K); ilp_vars = number of ILP variables.
 
 Outputs
@@ -55,13 +55,9 @@ from pathlib import Path
 import numpy as np
 
 from src import config, metrics
-from src.baselines import greedy, reachability, sample
+from src import backend as B
+from src.tables import Tables          # type hints; the event model uses its subclass EventTables
 from src.data import Theme, load_themes
-from src.dp import solve_dp
-from src.ilp import solve_ilp
-from src.model import Config, Problem
-from src.sampling import ExactSampler
-from src.tables import Tables
 from src.timing import steady_process, timed
 
 KS = (4, 8, 12, 16)
@@ -81,7 +77,7 @@ QUALITY_HEAD = {"melody_sim": "Melody", "n_durations": "durations", "rhythm_patt
                 "big_leap_share": "leaps > 4", "mean_interval": "mean abs. interval", "repeat_share": "repeats"}
 
 
-def _check(prob: Problem, sol, cfg: Config) -> str:
+def _check(prob: B.Problem, sol, cfg: B.Config) -> str:
     mel = prob.decode(sol.states)
     if err := metrics.check_constraints(mel, prob.theme, cfg):
         return f"{sol.method}: {err[0]}"
@@ -107,24 +103,24 @@ def theme_row(theme: Theme, K: int, lam: float) -> dict:
 
 
 def run_case(theme: Theme, K: int, lam: float, repeats: int, tab: Tables | None = None) -> list[dict]:
-    tab = tab or Tables.load()
-    cfg = Config(K=K, lam=lam)
+    tab = tab or B.load_tables()
+    cfg = B.Config(K=K, lam=lam)
     assert cfg.match == "onset"
-    prob = Problem(theme, tab, cfg)
+    prob = B.Problem(theme, tab, cfg)
     base = {"theme": theme.id, "measures": theme.n_measures, "K": K, "lam": lam, "match": cfg.match}
     if not prob.g1_valid():
         return [{**base, "method": m, "status": "skipped: G1 invalid"} for m in METHODS]
 
-    dp, t_dp = timed(lambda: solve_dp(prob), repeats)
-    ilp, t_ilp = timed(lambda: solve_ilp(prob), repeats)
-    gr, t_gr = timed(lambda: greedy(prob, reachability(prob)), repeats)
+    dp, t_dp = timed(lambda: B.solve_dp(prob), repeats)
+    ilp, t_ilp = timed(lambda: B.solve_ilp(prob), repeats)
+    gr, t_gr = timed(lambda: B.greedy(prob, B.reachability(prob)), repeats)
 
     def batch(kind):
-        return lambda: sample(prob, kind, N_SAMPLES, R=reachability(prob))
+        return lambda: B.sample(prob, kind, N_SAMPLES, R=B.reachability(prob))
 
     uni, t_uni = timed(batch("uniform"), repeats)
     loc, t_loc = timed(batch("local_norm"), repeats)
-    exa, t_exa = timed(lambda: ExactSampler(prob, 1.0).sample(N_SAMPLES), repeats)
+    exa, t_exa = timed(lambda: B.ExactSampler(prob, 1.0).sample(N_SAMPLES), repeats)
 
     problems = []
     for sol in [dp, ilp, gr, *uni, *loc, *exa]:
@@ -263,8 +259,11 @@ def table_md(summary: list[dict], repeats: int, n_themes: int, outliers: list[tu
                   f"CPU time per theme, s (median over themes of the mean of {repeats} runs)", "",
                   *head, *time_rows(lam, "cpu_median"), ""]
     lines += ["## Problem size (mean over themes; the same for both λ)", "", *head]
-    for key, label in (("n_states_mean", r"States \|S\| = 3·\|P\|"),
-                       ("extended_states_mean", r"Counter DP extended states \|S\|·(K+1)"),
+    sizes = ((r"States \|S\| = 3·\|P\|", r"Counter DP extended states \|S\|·(K+1)") if B.current() == "grid" else
+             (r"Event model: note starts \|P\| + boundaries \|P\|",
+              r"Event DP extended states (boundary nodes × counters)"))
+    for key, label in (("n_states_mean", sizes[0]),
+                       ("extended_states_mean", sizes[1]),
                        ("ilp_vars_mean", "ILP variables")):
         vals = [cell(LAMBDAS[0], K, "dp", key) for K in KS]
         lines.append(f"| {label} | " + " | ".join("–" if v is None else f"{v:.0f}" for v in vals) + " |")
@@ -296,10 +295,12 @@ def write_csv(path: Path, rows: list[dict]) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    B.add_argument(ap)
     ap.add_argument("--repeats", type=int, default=5)
     ap.add_argument("--workers", type=int, default=1, help=">1: parallel, times not comparable")
     ap.add_argument("--themes", type=int, default=None, help="only the first N themes (quick run)")
     args = ap.parse_args()
+    B.use(args.model)
 
     steady = steady_process()
     print(steady, flush=True)
@@ -308,7 +309,7 @@ def main() -> int:
     cases = [(ti, K, lam) for lam in LAMBDAS for K in KS for ti in range(n)]
     rows: list[dict] = []
     t0 = time.perf_counter()
-    tab = Tables.load()
+    tab = B.load_tables()
     if args.workers == 1:
         for i, (ti, K, lam) in enumerate(cases, 1):
             rows += run_case(themes[ti], K, lam, args.repeats, tab)
@@ -338,7 +339,7 @@ def main() -> int:
 
     rows += [theme_row(themes[ti], K, lam) for lam in LAMBDAS for K in KS for ti in range(n)]
     summary = summarize(rows)
-    R = config.RESULTS_DIR
+    R = B.results_dir()
     write_csv(R / "e2_methods.csv", rows)
     write_csv(R / "e2_summary.csv", summary)
     md = table_md(summary, args.repeats, n, outliers, retimed, steady)

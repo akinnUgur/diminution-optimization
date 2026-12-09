@@ -22,6 +22,7 @@ Outputs
 
 from __future__ import annotations
 
+import argparse
 import csv
 import sys
 from pathlib import Path
@@ -29,18 +30,17 @@ from pathlib import Path
 from experiments.e1_lambda import LAMBDAS
 from src import config, metrics
 from src.data import Note, Theme
-from src.dp import solve_dp
-from src.model import Config, Problem
+from src import backend as B
+from src.tables import Tables          # type hints; the event model uses its subclass EventTables
 from src.render import piano_roll_panels, write_midi, write_theme_midi
-from src.sampling import ExactSampler
 from src.showcase import twinkle
-from src.tables import Tables
 
 KS = (16, 8)
 SAMPLE_LAMBDAS = (0, 1)
 TAUS = (0.5, 1)
 REFERENCE = config.ROOT / "data" / "showcase" / "k265_var1.musicxml"
-MIDI_DIR = config.RESULTS_DIR / "e5_midi"
+def midi_dir() -> Path:
+    return B.results_dir() / "e5_midi"
 Q = 16
 
 
@@ -75,7 +75,7 @@ def evaluate(mel, theme: Theme, tab: Tables, ref_mel) -> dict:
 
 
 def run(tab: Tables | None = None, lambdas=LAMBDAS, write: bool = True) -> tuple[list[dict], dict]:
-    tab = tab or Tables.load()
+    tab = tab or B.load_tables()
     theme = twinkle()
     ref = load_reference(REFERENCE, theme.n_measures)
     ref_mel = metrics.theme_melody(ref) if ref else None
@@ -92,15 +92,15 @@ def run(tab: Tables | None = None, lambdas=LAMBDAS, write: bool = True) -> tuple
 
     for K in KS:
         for lam in lambdas:
-            cfg = Config(K=K, lam=lam)
-            prob = Problem(theme, tab, cfg)
-            sol = solve_dp(prob)
+            cfg = B.Config(K=K, lam=lam)
+            prob = B.Problem(theme, tab, cfg)
+            sol = B.solve_dp(prob)
             add(f"dp_K{K}_lam{lam:g}", K, lam, "", prob.decode(sol.states), sol.score, cfg)
         for lam in SAMPLE_LAMBDAS:
-            cfg = Config(K=K, lam=lam)
-            prob = Problem(theme, tab, cfg)
+            cfg = B.Config(K=K, lam=lam)
+            prob = B.Problem(theme, tab, cfg)
             for tau in TAUS:
-                s = ExactSampler(prob, tau).sample(1)[0]
+                s = B.ExactSampler(prob, tau).sample(1)[0]
                 add(f"exact_K{K}_lam{lam:g}_tau{tau:g}", K, lam, tau, prob.decode(s.states), s.score, cfg)
     th = {"melody": "theme", "K": "", "lam": "", "tau": "", "score": "",
           **{k: round(v, 4) for k, v in evaluate(theme_mel, theme, tab, ref_mel).items()}, "problems": ""}
@@ -112,15 +112,15 @@ def run(tab: Tables | None = None, lambdas=LAMBDAS, write: bool = True) -> tuple
         extra["skeleton_sim"] = metrics.melody_similarity(skeleton(ref_mel), skeleton(theme_mel))
 
     if write:
-        write_theme_midi(theme, MIDI_DIR / "twinkle_theme.mid")
+        write_theme_midi(theme, midi_dir() / "twinkle_theme.mid")
         for name, mel in mels.items():
-            write_midi(mel, theme, MIDI_DIR / f"twinkle_{name}.mid", accompaniment=True)
+            write_midi(mel, theme, midi_dir() / f"twinkle_{name}.mid", accompaniment=True)
         panels = [("Counter DP, K = 16, λ = 0", mels["dp_K16_lam0"], "#257de0"),
                   ("Counter DP, K = 16, λ = 1", mels["dp_K16_lam1"], "#257de0"),
                   ("Exact sample τ = 1, K = 16, λ = 1", mels["exact_K16_lam1_tau1"], "#2a9d63"),
                   ("Counter DP, K = 8, λ = 1", mels["dp_K8_lam1"], "#257de0"),
                   ("Exact sample τ = 1, K = 8, λ = 1", mels["exact_K8_lam1_tau1"], "#2a9d63")]
-        piano_roll_panels(theme, panels, config.FIGURES_DIR / "e5_twinkle.png",
+        piano_roll_panels(theme, panels, B.figures_dir() / "e5_twinkle.png",
                           title="E5: Twinkle Twinkle (Mozart K. 265 theme)")
     return rows, extra
 
@@ -150,8 +150,11 @@ def table_md(rows: list[dict], extra: dict) -> str:
 
 
 def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    B.add_argument(ap)
+    B.use(ap.parse_args().model)
     rows, extra = run()
-    R = config.RESULTS_DIR
+    R = B.results_dir()
     path = R / "e5_showcase.csv"
     fields = list(dict.fromkeys(k for r in rows for k in r))
     with open(path, "w", newline="", encoding="utf-8") as fh:

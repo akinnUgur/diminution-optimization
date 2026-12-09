@@ -88,7 +88,8 @@ python -m pytest --runslow                   # the same check, sequential, ~5 mi
 ## Data
 
 The processed data ship with the repository, so the corpus does not have to be processed again:
-`data/processed/tables.json`, `data/processed/themes.json` and `results/data_stats.csv`. To rebuild them
+`data/processed/tables.json`, `data/processed/event_tables.json` (event model), `data/processed/themes.json`
+and `results/data_stats.csv`. To rebuild them
 from scratch (a few minutes):
 
 ```bash
@@ -110,9 +111,26 @@ python -m experiments.e4_style       # E4: style test, Essen tables on Bach sopr
 python -m experiments.e5_showcase    # E5: showcase, Twinkle Twinkle (MIDI: results/e5_midi/, figure: figures/e5_twinkle.png)
 python -m experiments.e6_tau         # E6: temperature sweep of exact sampling (~20 s; table: results/e6_table.md)
 python -m experiments.e7_rests       # E7: rest model ablation, not in the paper (~80 s; table: results/e7_table.md)
+python -m experiments.e8_compare     # E8: grid model vs event model, not in the paper (table: results/event/e8_table.md)
 ```
 
 E2 and E3 measure running times, so run each one on its own on an otherwise idle machine.
+
+### Event model (not in the paper)
+
+`src/event/` is a second model of the same problem: a melody is a sequence of *events* (a note or a rest,
+with its duration) instead of one ON / HOLD / REST label per tick. It has the same solvers (counter DP,
+ILP and LP relaxation, exact sampling, baselines); with the grid model's rhythm score
+(`EventConfig(rhythm="grid")`) it reproduces the grid model's optimum and log Z exactly, which the tests
+check. Every experiment above except E7 runs with it through `--model event`; its results go to
+`results/event/` and `figures/event/`:
+
+```bash
+python -m experiments.e1_lambda --model event
+python -m experiments.verify_dp_ilp --model event
+```
+
+Design notes (in Turkish): [docs/superpowers/specs/2026-12-09-event-model-design.md](docs/superpowers/specs/2026-12-09-event-model-design.md).
 
 ## Paper and graphical abstract
 
@@ -198,8 +216,10 @@ src/
   metrics.py     # melody similarity, musicality, match rate, variety, constraint/score checkers
   render.py      # MIDI, accompaniment, piano roll
   showcase.py    # hand-entered showcase themes (Twinkle Twinkle = the theme of Mozart's K. 265)
+  backend.py     # --model grid | event for the experiments
+  event/         # event model: tables, model, dp, ilp, sampling, baselines (same API as above)
 listen/          # listening page (index.html, app.js, style.css, data.js)
-experiments/     # experiment scripts (verify_dp_ilp.py, e0_ablation.py … e7_rests.py, build_listening.py, graphical_abstract.py)
+experiments/     # experiment scripts (verify_dp_ilp.py, e0_ablation.py … e8_compare.py, build_listening.py, graphical_abstract.py)
 tests/           # pytest tests
 data/processed/  # processed data (tables, test themes)
 results/         # raw results (CSV)

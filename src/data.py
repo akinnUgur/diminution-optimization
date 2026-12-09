@@ -371,8 +371,13 @@ def build(workers: int | None = None) -> None:
         alpha=config.ALPHA,
     )
 
+    from .event.tables import count_event_tables
+
+    event_tab = count_event_tables([(m.aligned, m.pad_left, m.end) for m in train if m.eligible], tab)
+
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     tab.save(config.TABLES_PATH)
+    event_tab.save_event_counts(config.EVENT_TABLES_PATH)
     with open(config.THEMES_PATH, "w", encoding="utf-8") as f:
         json.dump(
             {
@@ -400,7 +405,7 @@ def build(workers: int | None = None) -> None:
         w.writerows(rows)
     for r in rows:
         print(*r, sep="\t")
-    print(f"Wrote {config.TABLES_PATH}, {config.THEMES_PATH}, {config.DATA_STATS_PATH}")
+    print(f"Wrote {config.TABLES_PATH}, {config.EVENT_TABLES_PATH}, {config.THEMES_PATH}, {config.DATA_STATS_PATH}")
 
 
 def load_themes(name: str = "essen_test", max_measures: int | None = config.TEST_MAX_MEASURES) -> list[Theme]:

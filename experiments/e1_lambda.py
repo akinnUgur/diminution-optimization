@@ -41,9 +41,8 @@ import numpy as np
 
 from src import config, metrics
 from src.data import Theme, load_themes
-from src.dp import solve_dp
-from src.model import Config, Problem
-from src.tables import Tables
+from src import backend as B
+from src.tables import Tables          # type hints; the event model uses its subclass EventTables
 
 LAMBDAS = (-3, -2, -1, -0.5, 0, 0.5, 1, 2, 3)
 TOL = 1e-6
@@ -80,16 +79,16 @@ def theme_reference(theme: Theme, tab: Tables) -> dict:
 
 def run_theme(theme: Theme, K: int, lambdas=LAMBDAS, tab: Tables | None = None,
               match: str = "onset") -> list[dict]:
-    tab = tab or Tables.load()
+    tab = tab or B.load_tables()
     rows = []
     for lam in lambdas:
-        cfg = Config(K=K, lam=lam, match=match)
-        prob = Problem(theme, tab, cfg)
+        cfg = B.Config(K=K, lam=lam, match=match)
+        prob = B.Problem(theme, tab, cfg)
         row = {"theme": theme.id, "mode": theme.mode, "measures": theme.n_measures, "lam": lam}
         if not prob.g1_valid():
             rows.append({**row, "problems": "G1 invalid for this K"})
             continue
-        sol = solve_dp(prob)
+        sol = B.solve_dp(prob)
         mel = prob.decode(sol.states)
         obj = metrics.objective(mel, theme, tab, cfg)
         problems = []
@@ -140,7 +139,13 @@ def write_csv(path: Path, rows: list[dict]) -> None:
         w.writerows(rows)
 
 
-V1_DIR = config.RESULTS_DIR / "e1_v1"
+def midi_dir(v1: bool) -> Path:
+    base = config.ROOT / "out" if B.current() == "grid" else config.ROOT / "out" / "event"
+    return base / ("e1_v1" if v1 else "e1")
+
+
+def v1_dir() -> Path:
+    return B.results_dir() / "e1_v1"
 
 
 def compare_versions(v1: list[dict], v2: list[dict]) -> list[dict]:
@@ -281,12 +286,12 @@ def metrics_figure(summary: list[dict], K: int, path: Path, match: str = "onset"
 def write_example_midis(theme: Theme, K: int, out_dir: Path, match: str = "onset") -> None:
     from src.render import write_midi, write_theme_midi
 
-    tab = Tables.load()
+    tab = B.load_tables()
     safe = theme.id.replace("/", "_")
     write_theme_midi(theme, out_dir / f"{safe}_theme.mid")
     for lam in LAMBDAS:
-        prob = Problem(theme, tab, Config(K=K, lam=lam, match=match))
-        mel = prob.decode(solve_dp(prob).states)
+        prob = B.Problem(theme, tab, B.Config(K=K, lam=lam, match=match))
+        mel = prob.decode(B.solve_dp(prob).states)
         write_midi(mel, theme, out_dir / f"{safe}_lam{lam:g}.mid", accompaniment=True)
 
 
@@ -295,6 +300,7 @@ def write_example_midis(theme: Theme, K: int, out_dir: Path, match: str = "onset
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
+    B.add_argument(ap)
     ap.add_argument("--K", type=int, default=8)
     ap.add_argument("--workers", type=int, default=None)
     ap.add_argument("--match", choices=("onset", "sounding"), default="onset",
@@ -302,10 +308,11 @@ def main() -> int:
     ap.add_argument("--midi", action="store_true", help="write example MIDIs to out/e1[_v1]/")
     ap.add_argument("--example", default=None, help="theme id for --midi (default: first test theme)")
     args = ap.parse_args()
+    B.use(args.model)
     K, match = args.K, args.match
 
     themes = load_themes("essen_test")
-    tab = Tables.load()
+    tab = B.load_tables()
     with ProcessPoolExecutor(max_workers=args.workers) as ex:
         n = len(themes)
         rows = [r for rs in ex.map(_job, range(n), [K] * n, [match] * n) for r in rs]
@@ -313,18 +320,18 @@ def main() -> int:
     summary = summarize(rows, refs)
 
     v1 = match == "sounding"
-    R = V1_DIR if v1 else config.RESULTS_DIR
-    F, fig = config.FIGURES_DIR, "e1_v1_" if v1 else "e1_"
+    R = v1_dir() if v1 else B.results_dir()
+    F, fig = B.figures_dir(), "e1_v1_" if v1 else "e1_"
     write_csv(R / "e1_lambda.csv", rows)
     write_csv(R / "e1_summary.csv", summary)
-    v1_sum, v2_sum = V1_DIR / "e1_summary.csv", config.RESULTS_DIR / "e1_summary.csv"
+    v1_sum, v2_sum = v1_dir() / "e1_summary.csv", B.results_dir() / "e1_summary.csv"
     if v1_sum.exists() and v2_sum.exists():
-        write_csv(config.RESULTS_DIR / "e1_v1_vs_v2.csv", compare_versions(_read_csv(v1_sum), _read_csv(v2_sum)))
+        write_csv(B.results_dir() / "e1_v1_vs_v2.csv", compare_versions(_read_csv(v1_sum), _read_csv(v2_sum)))
     tradeoff_figure(summary, K, F / f"{fig}tradeoff.png")
     metrics_figure(summary, K, F / f"{fig}metrics.png", match)
     if args.midi:
         ex_theme = next(t for t in themes if t.id == args.example) if args.example else themes[0]
-        write_example_midis(ex_theme, K, config.ROOT / "out" / ("e1_v1" if v1 else "e1"), match)
+        write_example_midis(ex_theme, K, midi_dir(v1), match)
 
     print(f"{'lam':>6} " + " ".join(f"{m:>18}" for m in METRICS))
     for s in summary:
