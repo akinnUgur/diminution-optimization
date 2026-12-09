@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Diminution — listening lab</title>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <main class="viz-root">
@@ -17,7 +17,9 @@
     <h1>Theme &amp; variation</h1>
     <p class="lead">
       The notes on the theme's strong beats (the <em>skeleton</em>) stay fixed; every tick in between is
-      filled by optimization. Pick a method and listen to the theme and its variation side by side.
+      filled by optimization. Pick a method and listen to the theme and its variation, written by two models
+      of the same problem: the <b>grid model</b> of the paper (one label per sixteenth: note, hold or rest) and
+      the <b>event model</b> (a melody is a sequence of notes and rests, each with its own duration).
       <b>K</b> sets the notes per measure, <b>λ</b> the fidelity to the theme, and for exact sampling
       <b>τ</b> moves between the optimum (small τ) and the model's own distribution (τ = 1).
     </p>
@@ -52,9 +54,10 @@
 
   <section class="player" aria-label="Playback">
     <div class="buttons">
-      <button id="playVar" type="button" class="pill primary"><span class="ico">▶</span>Variation</button>
+      <button id="playGrid" type="button" class="pill primary"><span class="ico">▶</span>Grid model</button>
+      <button id="playEvent" type="button" class="pill primary event"><span class="ico">▶</span>Event model</button>
       <button id="playTheme" type="button" class="pill light"><span class="ico">▶</span>Theme</button>
-      <button id="playBoth" type="button" class="pill light"><span class="ico">▶</span>Theme, then variation</button>
+      <button id="playAll" type="button" class="pill light"><span class="ico">▶</span>Theme, grid, event</button>
       <button id="stop" type="button" class="pill ghost"><span class="ico">■</span>Stop</button>
     </div>
     <div class="settings">
@@ -63,43 +66,47 @@
     </div>
   </section>
 
-  <section class="roll" aria-label="Piano roll">
+  <section class="roll" aria-label="Piano rolls">
     <div class="legend">
       <span><i class="sw theme"></i>Theme</span>
-      <span><i class="sw var"></i>Variation</span>
+      <span><i class="sw var"></i>Grid model</span>
+      <span><i class="sw ev"></i>Event model</span>
       <span><i class="sw skel"></i>Skeleton note (strong beat)</span>
       <span class="now" id="nowPlaying"></span>
     </div>
-    <div id="rollWrap"><svg id="rollSvg" role="img" aria-label="Piano roll of the theme and the variation"></svg></div>
-    <p class="hint"><kbd>Space</kbd> play / stop the variation · <kbd>←</kbd> <kbd>→</kbd> λ · <kbd>↑</kbd> <kbd>↓</kbd> τ</p>
+    <div class="panel">
+      <div class="ph"><span class="mtag grid">Grid model</span>
+        <span class="pd">the paper's model: every sixteenth is a note start, a hold or a rest</span>
+        <button id="playGrid2" type="button" class="mini" aria-label="Play the grid model's variation">▶</button></div>
+      <div class="rollWrap" id="wrapGrid"><svg id="rollGrid" role="img" aria-label="Piano roll: theme and the grid model's variation"></svg></div>
+    </div>
+    <div class="panel">
+      <div class="ph"><span class="mtag event">Event model</span>
+        <span class="pd">notes and rests with their own durations; a rest is scored as one whole event</span>
+        <button id="playEvent2" type="button" class="mini event" aria-label="Play the event model's variation">▶</button></div>
+      <div class="rollWrap" id="wrapEvent"><svg id="rollEvent" role="img" aria-label="Piano roll: theme and the event model's variation"></svg></div>
+      <p class="missing-ev" id="missingEvent" hidden><code>listen/data_event.js</code> was not found: run
+        <code>python -m experiments.build_listening</code>.</p>
+    </div>
+    <p class="hint"><kbd>Space</kbd> play grid, then event / stop · <kbd>←</kbd> <kbd>→</kbd> λ · <kbd>↑</kbd> <kbd>↓</kbd> τ</p>
   </section>
 
   <section class="block">
-    <div class="block-head"><h2>Measures</h2><span class="sub">variation, with the theme's own value for reference</span></div>
-    <div class="metrics">
-      <div class="card hl"><span class="label">Objective J</span><span class="value" id="mJ"></span>
-        <span class="note">M + R + λ·E, higher is better; compare methods</span></div>
-      <div class="card"><span class="label">Musicality</span><span class="value" id="mMus"></span>
-        <span class="note">mean log-probability per transition</span><span class="ref">theme <b id="mMusTheme"></b></span></div>
-      <div class="card"><span class="label">Melody similarity</span><span class="value" id="mMel"></span>
-        <span class="note">Jaccard similarity of 3-interval patterns</span></div>
-      <div class="card"><span class="label">Match rate</span><span class="value" id="mMatch"></span>
-        <span class="note">theme notes on weak beats that are kept</span></div>
-      <div class="card"><span class="label">Note density</span><span class="value" id="mDen"></span>
-        <span class="note">notes per measure</span><span class="ref">theme <b id="mDenTheme"></b></span></div>
-      <div class="card"><span class="label">Note values</span><span class="value" id="mDu"></span>
-        <span class="note">distinct note durations</span><span class="ref">theme <b id="tDu"></b></span></div>
-      <div class="card"><span class="label">Rhythms / measure</span><span class="value" id="mRh"></span>
-        <span class="note">distinct measure rhythms per measure</span><span class="ref">theme <b id="tRh"></b></span></div>
-      <div class="card"><span class="label">Leaps</span><span class="value" id="mLp"></span>
-        <span class="note">share of intervals &gt; 4 semitones</span><span class="ref">theme <b id="tLp"></b></span></div>
-      <div class="card"><span class="label">Rests</span><span class="value" id="mRs"></span>
-        <span class="note">share of ticks that are rests</span><span class="ref">theme <b id="tRs"></b></span></div>
+    <div class="block-head"><h2>Measures</h2><span class="sub">the two variations side by side, with the theme's own value</span></div>
+    <div class="tableWrap">
+      <table class="cmp">
+        <thead><tr><th scope="col">Measure</th><th scope="col"><span class="mtag grid">Grid model</span></th>
+          <th scope="col"><span class="mtag event">Event model</span></th><th scope="col">Theme</th><th scope="col">What it is</th></tr></thead>
+        <tbody id="cmpBody"></tbody>
+      </table>
     </div>
+    <p class="hint">Underlined = closer to the theme. J is each model's own objective; the two models score rhythm
+      differently, so compare J between methods of one model, not across models.</p>
   </section>
 
   <footer>
-    <p>Data generated by <code>python -m experiments.build_listening</code> (<code>listen/data.js</code>).
+    <p>Data generated by <code>python -m experiments.build_listening</code> (<code>listen/data.js</code>,
+      <code>listen/data_event.js</code>).
       Audio is played by a small synthesizer in the browser; for MIDI files see <code>src/render.py</code>.</p>
   </footer>
 </main>
@@ -110,6 +117,7 @@
 </div>
 
 <script src="data.js"></script>
-<script src="app.js?v=3"></script>
+<script src="data_event.js"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

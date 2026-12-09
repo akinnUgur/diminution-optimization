@@ -1,5 +1,6 @@
-/* Listening page: theme vs. variation, piano roll and a small Web Audio synth.
-   Data: window.LISTEN_DATA from data.js (experiments/build_listening.py). */
+/* Listening page: theme vs. the variations of two models (grid, event), piano rolls and a small
+   Web Audio synth. Data: window.LISTEN_DATA (data.js, grid model + themes) and
+   window.LISTEN_DATA_EVENT (data_event.js, event model), both from experiments/build_listening.py. */
 (function () {
   "use strict";
 
@@ -10,6 +11,11 @@
     return;
   }
   const Q = D.ticksPerMeasure;
+  const DE = window.LISTEN_DATA_EVENT;
+  const eventById = {};
+  if (DE) DE.themes.forEach((t) => { eventById[t.id] = t; });
+  const MODELS = ["grid", "event"];
+  const MODEL_NAME = { grid: "Grid model", event: "Event model" };
   const $ = (id) => document.getElementById(id);
   const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
   const noteName = (p) => NAMES[p % 12] + (Math.floor(p / 12) - 1);
@@ -29,7 +35,10 @@
   const tauValue = () => taus[state.tau];
   const key = () => `${state.method}|${state.method === "local" ? "-" : state.K}|${fmt(lamValue())}`
     + (state.method === "exact" ? `|${fmt(tauValue())}` : "");
-  const variation = () => theme().v[key()];
+  const variationOf = (model) => {
+    const t = model === "grid" ? theme() : eventById[theme().id];
+    return t ? t.v[key()] : undefined;
+  };
   function fmt(x) { return String(Number(x)); }
 
   // ---------------------------------------------------------------- controls
@@ -107,10 +116,9 @@
   fill(tempo);
   $("acc").addEventListener("change", (e) => { state.acc = e.target.checked; });
 
-  // ---------------------------------------------------------------- piano roll
-  const svg = $("rollSvg");
+  // ---------------------------------------------------------------- piano rolls
   const NS = "http://www.w3.org/2000/svg";
-  let geom = null;
+  const rolls = { grid: { svg: $("rollGrid"), wrap: $("wrapGrid") }, event: { svg: $("rollEvent"), wrap: $("wrapEvent") } };
   function el(name, attrs, parent) {
     const e = document.createElementNS(NS, name);
     for (const k in attrs) e.setAttribute(k, attrs[k]);
@@ -118,58 +126,62 @@
     return e;
   }
 
-  function drawRoll() {
-    const t = theme(), v = variation();
+  function drawRolls() {
+    const t = theme();
     const T = t.measures * Q;
-    const th = triples(t.theme), vn = v ? triples(v.n) : [];
-    const ps = th.concat(vn).map((n) => n.p);
+    const th = triples(t.theme);
+    const vars = {};
+    MODELS.forEach((m) => { const v = variationOf(m); vars[m] = v ? triples(v.n) : []; });
+    // one pitch range for both rolls, so the two variations line up note for note
+    const ps = th.concat(vars.grid, vars.event).map((n) => n.p);
     const lo = Math.min(...ps) - 1, hi = Math.max(...ps) + 1;
-    const left = 34, top = 16, rowH = 13;
-    const width = Math.max($("rollWrap").clientWidth, 640);
+    const left = 34, top = 16, rowH = 11;
+    const width = Math.max(rolls.grid.wrap.clientWidth, 640);
     const tickW = (width - left - 8) / T;
     const height = top + (hi - lo + 1) * rowH + 4;
-    svg.setAttribute("width", width);
-    svg.setAttribute("height", height);
-    svg.innerHTML = "";
     const y = (p) => top + (hi - p) * rowH;
     const x = (tick) => left + tick * tickW;
-    geom = { x, T, top, height };
-
-    for (let p = lo; p <= hi; p++) {
-      if (p % 12 === 0) {
-        el("rect", { class: "row-c", x: left, y: y(p), width: T * tickW, height: rowH }, svg);
-        el("text", { class: "pl", x: 2, y: y(p) + rowH - 3 }, svg).textContent = noteName(p);
+    MODELS.forEach((m) => {
+      const r = rolls[m], svg = r.svg;
+      svg.setAttribute("width", width);
+      svg.setAttribute("height", height);
+      svg.innerHTML = "";
+      for (let p = lo; p <= hi; p++) {
+        if (p % 12 === 0) {
+          el("rect", { class: "row-c", x: left, y: y(p), width: T * tickW, height: rowH }, svg);
+          el("text", { class: "pl", x: 2, y: y(p) + rowH - 2 }, svg).textContent = noteName(p);
+        }
       }
-    }
-    for (let tick = 0; tick <= T; tick += Q / 4) {
-      el("line", { class: tick % Q === 0 ? "bar" : "beat", x1: x(tick), x2: x(tick), y1: top, y2: height - 4 }, svg);
-      if (tick % Q === 0 && tick < T) el("text", { class: "mnum", x: x(tick) + 3, y: 11 }, svg).textContent = tick / Q + 1;
-    }
-    const draw = (n, cls, inset) => {
-      const r = el("rect", { class: cls, x: x(n.s) + 0.5, y: y(n.p) + inset, width: Math.max(n.d * tickW - 1.5, 2),
-        height: rowH - 2 * inset, rx: 2 }, svg);
-      el("title", {}, r).textContent = `${noteName(n.p)} · tick ${n.s}–${n.s + n.d - 1} (${n.d}/16)`;
-      return r;
-    };
-    geom.themeRects = th.map((n) => [n, draw(n, "th", 0)]);
-    geom.varRects = vn.map((n) => [n, draw(n, n.s % (Q / 2) === 0 ? "vn skel" : "vn", 2)]);
-    geom.head = el("line", { class: "head", x1: x(0), x2: x(0), y1: top, y2: height - 4, visibility: "hidden" }, svg);
+      for (let tick = 0; tick <= T; tick += Q / 4) {
+        el("line", { class: tick % Q === 0 ? "bar" : "beat", x1: x(tick), x2: x(tick), y1: top, y2: height - 4 }, svg);
+        if (tick % Q === 0 && tick < T) el("text", { class: "mnum", x: x(tick) + 3, y: 11 }, svg).textContent = tick / Q + 1;
+      }
+      const draw = (n, cls, inset) => {
+        const rect = el("rect", { class: cls, x: x(n.s) + 0.5, y: y(n.p) + inset, width: Math.max(n.d * tickW - 1.5, 2),
+          height: rowH - 2 * inset, rx: 2 }, svg);
+        el("title", {}, rect).textContent = `${noteName(n.p)} · tick ${n.s}–${n.s + n.d - 1} (${n.d}/16)`;
+        return rect;
+      };
+      const vcls = m === "event" ? "vn ev" : "vn";
+      r.x = x;
+      r.themeRects = th.map((n) => [n, draw(n, "th", 0)]);
+      r.varRects = vars[m].map((n) => [n, draw(n, n.s % (Q / 2) === 0 ? vcls + " skel" : vcls, 2)]);
+      r.head = el("line", { class: "head", x1: x(0), x2: x(0), y1: top, y2: height - 4, visibility: "hidden" }, svg);
+    });
+    $("missingEvent").hidden = !!DE;
   }
 
+  // layer: "theme" lights the theme in both rolls; "grid" / "event" the variation in its own roll
   function setPlayhead(tick, layer) {
-    if (!geom) return;
-    if (tick == null) {
-      geom.head.setAttribute("visibility", "hidden");
-      [...geom.themeRects, ...geom.varRects].forEach(([, r]) => r.classList.remove("on"));
-      return;
-    }
-    geom.head.setAttribute("visibility", "visible");
-    geom.head.setAttribute("x1", geom.x(tick));
-    geom.head.setAttribute("x2", geom.x(tick));
-    const rects = layer === "theme" ? geom.themeRects : geom.varRects;
-    const other = layer === "theme" ? geom.varRects : geom.themeRects;
-    rects.forEach(([n, r]) => r.classList.toggle("on", tick >= n.s && tick < n.s + n.d));
-    other.forEach(([, r]) => r.classList.remove("on"));
+    MODELS.forEach((m) => {
+      const r = rolls[m];
+      if (!r.head) return;
+      const active = tick != null && (layer === "theme" || layer === m);
+      r.head.setAttribute("visibility", active ? "visible" : "hidden");
+      if (active) { r.head.setAttribute("x1", r.x(tick)); r.head.setAttribute("x2", r.x(tick)); }
+      r.themeRects.forEach(([n, e]) => e.classList.toggle("on", active && layer === "theme" && tick >= n.s && tick < n.s + n.d));
+      r.varRects.forEach(([n, e]) => e.classList.toggle("on", active && layer === m && tick >= n.s && tick < n.s + n.d));
+    });
   }
 
   // ---------------------------------------------------------------- metrics
@@ -187,27 +199,36 @@
     $("tauOut").textContent = exact ? fmt(tauValue()) : "";
     tau.value = state.tau;
     fill(tau);
-    const t = theme(), v = variation();
-    const show = (id, val, digits) => { $(id).textContent = val == null || Number.isNaN(val) ? "–" : val.toFixed(digits); };
-    show("mJ", v && v.m.J, 1);
-    show("mMus", v && v.m.musicality, 2);
-    show("mMel", v && v.m.melody, 2);
-    show("mMatch", v && v.m.match, 2);
-    show("mDen", v && v.m.density, 2);
-    show("mDu", v && v.m.du, 0);
-    show("mRh", v && v.m.rh, 2);
-    show("mLp", v && v.m.lp, 2);
-    show("mRs", v && v.m.rs, 2);
-    const tv = t.tv || {};
-    $("tDu").textContent = tv.du != null ? tv.du.toFixed(0) : "–";
-    $("tRh").textContent = tv.rh != null ? tv.rh.toFixed(2) : "–";
-    $("tLp").textContent = tv.lp != null ? tv.lp.toFixed(2) : "–";
-    $("tRs").textContent = tv.rs != null ? tv.rs.toFixed(2) : "–";
-    const tn = triples(t.theme);
-    $("mDenTheme").textContent = (tn.length / t.measures).toFixed(2);
-    $("mMusTheme").textContent = themeMusicality(t);
+    renderTable();
     stop();
-    drawRoll();
+    drawRolls();
+  }
+
+  // [label, key in v.m, key in theme.tv (or a function of the theme), digits, explanation]
+  const ROWS = [
+    ["Objective J", "J", null, 1, "M + R + λ·E of the model itself; higher is better"],
+    ["Musicality", "musicality", (t) => t.musicality, 2, "mean log-probability per pitch transition"],
+    ["Melody similarity", "melody", () => 1, 2, "Jaccard similarity of 3-interval patterns with the theme"],
+    ["Match rate", "match", null, 2, "theme notes on weak beats that are kept"],
+    ["Note density", "density", (t) => triples(t.theme).length / t.measures, 2, "notes per measure"],
+    ["Note values", "du", "du", 0, "distinct note durations"],
+    ["Rhythms / measure", "rh", "rh", 2, "distinct measure rhythms per measure"],
+    ["Leaps", "lp", "lp", 2, "share of intervals > 4 semitones"],
+    ["Rests", "rs", "rs", 2, "share of sixteenths that are rests"],
+    ["Rest length", "rl", "rl", 1, "mean length of a rest, in sixteenths (4 = a quarter rest)"],
+  ];
+  function renderTable() {
+    const t = theme();
+    const v = { grid: variationOf("grid"), event: variationOf("event") };
+    const f = (x, d) => (x == null || Number.isNaN(x) ? "–" : Number(x).toFixed(d));
+    $("cmpBody").innerHTML = ROWS.map(([label, k, tk, d, note]) => {
+      const ref = tk == null ? null : typeof tk === "function" ? tk(t) : (t.tv || {})[tk];
+      const g = v.grid ? v.grid.m[k] : null, e = v.event ? v.event.m[k] : null;
+      const closer = (a, b) => ref != null && k !== "J" && a != null && b != null
+        && Math.abs(a - ref) + 1e-9 < Math.abs(b - ref) ? " closer" : "";
+      return `<tr><td>${label}</td><td class="v${closer(g, e)}">${f(g, d)}</td><td class="v${closer(e, g)}">${f(e, d)}</td>`
+        + `<td class="t">${f(ref, d)}</td><td>${note}</td></tr>`;
+    }).join("");
   }
   function themeMusicality(t) { return t.musicality != null ? t.musicality.toFixed(2) : "–"; }
 
@@ -292,23 +313,25 @@
     $("nowPlaying").textContent = "";
   }
 
-  const varPart = () => {
-    const v = variation();
+  const varPart = (model) => {
+    const v = variationOf(model);
     const tauPart = state.method === "exact" ? `, τ=${fmt(tauValue())}` : "";
-    return v ? { notes: v.n, layer: "var",
-      label: `Variation (${shortName[state.method]}, K=${state.K}, λ=${fmt(lamValue())}${tauPart})` } : null;
+    return v ? { notes: v.n, layer: model, gap: Q / 2,
+      label: `${MODEL_NAME[model]} (${shortName[state.method]}, K=${state.K}, λ=${fmt(lamValue())}${tauPart})` } : null;
   };
-  const themePart = () => ({ notes: theme().theme, layer: "theme", label: "Theme" });
-  $("playTheme").addEventListener("click", () => play([themePart()]));
-  $("playVar").addEventListener("click", () => { const p = varPart(); if (p) play([p]); });
-  $("playBoth").addEventListener("click", () => { const p = varPart(); if (p) play([{ ...themePart(), gap: Q / 2 }, p]); });
+  const themePart = () => ({ notes: theme().theme, layer: "theme", label: "Theme", gap: Q / 2 });
+  const playParts = (parts) => { const ps = parts.filter(Boolean); if (ps.length) play(ps); };
+  $("playTheme").addEventListener("click", () => playParts([themePart()]));
+  ["playGrid", "playGrid2"].forEach((id) => $(id).addEventListener("click", () => playParts([varPart("grid")])));
+  ["playEvent", "playEvent2"].forEach((id) => $(id).addEventListener("click", () => playParts([varPart("event")])));
+  $("playAll").addEventListener("click", () => playParts([themePart(), varPart("grid"), varPart("event")]));
   $("stop").addEventListener("click", stop);
 
   document.addEventListener("keydown", (e) => {
     if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT" && e.target.type !== "range") return;
     if (e.code === "Space") {
       e.preventDefault();
-      if (playing) stop(); else { const p = varPart(); if (p) play([p]); }
+      if (playing) stop(); else playParts([varPart("grid"), varPart("event")]);
     } else if (e.key === "ArrowUp" && state.method === "exact" && e.target !== tau) {
       e.preventDefault(); state.tau = Math.min(taus.length - 1, state.tau + 1); update();
     } else if (e.key === "ArrowDown" && state.method === "exact" && e.target !== tau) {
@@ -319,7 +342,7 @@
       state.lam = Math.max(0, state.lam - 1); update();
     }
   });
-  window.addEventListener("resize", () => { if (!playing) drawRoll(); });
+  window.addEventListener("resize", () => { if (!playing) drawRolls(); });
 
   update();
 })();

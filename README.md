@@ -164,16 +164,18 @@ internet connection are needed. GitHub only shows the file's source, not the pag
 
 On the page you can:
 
-- listen to the theme and the variation;
+- listen to the theme and the variations of both models, the grid model of the paper and the event model,
+  one under the other;
 - choose the method: counter DP, exact sampling, greedy, locally normalized sampling, uniform random, or
   DP-local;
 - set K, λ and, for exact sampling, the temperature τ;
 - follow the notes on a piano roll;
-- compare the variety measures with the theme's.
+- compare the measures of the two variations with the theme's (rest share, rest length, note values, …).
 
 The sound comes from a small synthesizer in the browser.
 
-The page's data (`listen/data.js`) ship with the repository. To rebuild them (~5 min on 12 cores):
+The page's data (`listen/data.js` for the grid model, `listen/data_event.js` for the event model) ship with
+the repository. To rebuild them (~15 min on 12 cores):
 
 ```bash
 python -m experiments.build_listening
