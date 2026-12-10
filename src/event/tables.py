@@ -4,7 +4,7 @@ A training melody is cut into events: its notes, and a rest event for every gap 
 (and after the last note up to the end of the piece). For every event:
 
     position  = start mod Q,  row = (start // Q - first_full) mod PHRASE
-                (first_full = 1 if the melody has a pick-up, as in the E7 rest table)
+                (first_full = 1 if the melody has a pick-up, as in the E8 rest table)
 
     rho(row, pos)        = P(the event is a rest | the previous event is a note)
                            (after a rest the next event is always a note: two rests in a row

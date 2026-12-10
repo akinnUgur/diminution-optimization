@@ -6,7 +6,7 @@ Section~\ref{sec:results} showed that every sampler rests far more often than
 the themes. The cause runs deeper than the tie between \textsc{hold} and
 \textsc{rest}. The grid model decides each tick on its own and does not
 remember how long the current rest has lasted. In the model's own distribution
-(no G1, $\tau = 1$, E8 below), half of all rests last a single sixteenth and
+(no G1, $\tau = 1$, E7 below), half of all rests last a single sixteenth and
 only 7\% last four or more, while in the themes the most common rest is a
 quarter (four ticks, two thirds of all rests). Retuning the per-tick scores
 mainly changes how fast the lengths fall off. To put the peak at four,
@@ -63,7 +63,7 @@ then returns the grid model's optimum and the same $\log Z$.
 
 \subsection{Results}
 We reran E0--E6 with the event model and compared the two models on the same
-40 themes in a new experiment, E8 ($\lambda = 0$; the DP optimum and 100 exact
+40 themes in a new experiment, E7 ($\lambda = 0$; the DP optimum and 100 exact
 samples at $\tau = 1$ per theme). The computational picture stays the same. The
 counter DP and the ILP agreed in all 480 cases of our verification run and in
 every case of E2 and E3. The LP relaxation was integral in 239 of 240 E3
@@ -75,7 +75,7 @@ measure at $K = 8$, $\lambda = 0$).
 
 \begin{table}[t]
 \centering
-\caption{E8: rests and rhythm of the two models (40 themes, $\lambda = 0$;
+\caption{E7: rests and rhythm of the two models (40 themes, $\lambda = 0$;
 $\tau = 1$: mean of 100 exact samples per theme). Rest length is in sixteenths;
 phrase end = measures 4 and 8. TV = total variation distance between the pooled
 histogram and the themes' (0 = same).}
@@ -102,8 +102,8 @@ no G1, $\tau = 1$   & grid  & 0.354 & 1.9 & 0.351 & 0.479 & 0.807 \\
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{e8_rhythm.png}
-\caption{E8: note durations and rest lengths without G1 at $\tau = 1$ (100
+\includegraphics[width=\columnwidth]{e7_rhythm.png}
+\caption{E7: note durations and rest lengths without G1 at $\tau = 1$ (100
 exact samples per theme, 40 themes), as shares of all notes or rests.}
 \label{fig:event}
 \end{figure}

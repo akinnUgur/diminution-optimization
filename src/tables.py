@@ -1,4 +1,4 @@
-"""Pitch bigram tables (major / minor), the metric-position rhythm table and the rest table (E7)."""
+"""Pitch bigram tables (major / minor), the metric-position rhythm table and the rest table (E8)."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ class Tables:
     alpha: float
     onsets: np.ndarray              # (Q,) note starts per metric position
     counted: np.ndarray             # (Q,) observed ticks per metric position
-    # Rest model (E7), shape (PHRASE, Q): row = measure index (from the first full measure) mod
+    # Rest model (E8), shape (PHRASE, Q): row = measure index (from the first full measure) mod
     # PHRASE, column = metric position. off = observed ticks without an onset, rest = those of
     # them where no note sounds. None for tables built before the rest model.
     rest_ticks: np.ndarray | None = None
@@ -58,7 +58,7 @@ class Tables:
     def log_not_r(self, pos: int) -> float:
         return math.log(1.0 - self.r(pos))
 
-    # -- rests (E7) ----------------------------------------------------------
+    # -- rests (E8) ----------------------------------------------------------
     def q(self, pos: int, bar: int, rest: str) -> float:
         """P(rest | no onset) at metric position pos of measure bar (0 = first full measure).
         rest = "phrase": per (bar mod PHRASE, pos); "measure": rows pooled, per pos only."""

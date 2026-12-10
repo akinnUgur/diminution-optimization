@@ -1,6 +1,6 @@
-"""E8: grid model vs event model on the same 40 test themes (not in the paper).
+"""E7: grid model vs event model on the same 40 test themes (Section VII of the paper).
 
-lambda = 0. Two settings: "K8" (G1 with K = 8, as in E6 / E7) and "free" (no global constraint, so
+lambda = 0. Two settings: "K8" (G1 with K = 8, as in E6 / E8) and "free" (no global constraint, so
 the model itself decides how many notes a measure gets). For each model and setting: the DP optimum
 and 100 exact samples at tau = 1. The theme row is the reference.
 
@@ -11,7 +11,7 @@ note durations, rest lengths, onset positions in the measure.
 
 Every output is checked: independent constraint checker, J recomputed from the definitions.
 
-    python -m experiments.e8_compare        # ~2-4 min; results/event/e8_*.csv, e8_table.md, figures/event/e8_compare.png
+    python -m experiments.e7_compare        # ~2-4 min; results/event/e7_*.csv, e7_table.md, figures/event/e7_compare.png
 """
 
 from __future__ import annotations
@@ -258,12 +258,12 @@ def main() -> int:
     rows = [r for rs, _ in results for r in rs]
     hists = [h for _, h in results]
     summary = summarize(rows, hists)
-    write_csv(OUT_R / "e8_compare.csv", rows)
-    write_csv(OUT_R / "e8_summary.csv", summary)
+    write_csv(OUT_R / "e7_compare.csv", rows)
+    write_csv(OUT_R / "e7_summary.csv", summary)
     md = table_md(summary)
-    (OUT_R / "e8_table.md").write_text(md, encoding="utf-8", newline="\n")
-    figure(summary, hists, OUT_F / "e8_compare.png")
-    paper_figure(hists, OUT_F / "e8_rhythm.png")
+    (OUT_R / "e7_table.md").write_text(md, encoding="utf-8", newline="\n")
+    figure(summary, hists, OUT_F / "e7_compare.png")
+    paper_figure(hists, OUT_F / "e7_rhythm.png")
     print(md)
     for s in summary:
         print(s["method"], "rest lengths:", s["rest_len_hist"])

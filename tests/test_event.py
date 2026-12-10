@@ -56,7 +56,7 @@ def test_event_counts():
     assert tab.log_dur("ON", 0, 17) == -math.inf
 
 
-def test_pickup_row_matches_e7_convention():
+def test_pickup_row_matches_e8_convention():
     # pick-up song: the note at t = 76 (measure 4, first full = 1) is in row (4 - 1) % 4 = 3
     data = [([[12, 4, 60], [16, 60, 62], [76, 4, 64]], 12, 80)]
     tab = count_event_tables(data, base_tables(), D=64)

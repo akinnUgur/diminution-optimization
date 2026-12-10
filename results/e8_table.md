@@ -1,4 +1,4 @@
-# E7 - rest model ablation (K = 8, λ = 0, 40 themes)
+# E8 - rest model ablation (K = 8, λ = 0, 40 themes)
 
 HOLD scores log(1 − q) and REST log q on top of R, q = P(rest | no onset) from the corpus. Samplers: mean over 100 exact samples at τ = 1; mean over themes. rests = share of REST ticks; beat 3 = positions 8–11; phrase end = measures 3 mod 4; rest length = mean run of REST ticks; gap = J_dp − J per measure under the row's own model; Melody = Melody(variation, theme).
 

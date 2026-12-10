@@ -1,4 +1,4 @@
-"""E7 - rest model ablation: does a corpus rest probability fix the HOLD / REST tie?
+"""E8 - rest model ablation: does a corpus rest probability fix the HOLD / REST tie?
 
 In the paper's model HOLD and REST score the same after a note, so the counter DP never rests
 (the tie goes to HOLD) and the exact sampler rests on about a quarter of the ticks (E6), against
@@ -14,12 +14,12 @@ reported overall and per region (metrics.rest_regions): beat 3 (positions 8-11),
 (measures 3 mod 4) and the other ticks.
 
 Outputs
-    results/e7_rests.csv     one row per (theme, method)
-    results/e7_summary.csv   mean and std over themes per method
-    results/e7_table.md      the table
-    figures/e7_rests.png     rest shares per region, durations and Melody(variation, theme)
+    results/e8_rests.csv     one row per (theme, method)
+    results/e8_summary.csv   mean and std over themes per method
+    results/e8_table.md      the table
+    figures/e8_rests.png     rest shares per region, durations and Melody(variation, theme)
 
-    python -m experiments.e7_rests [--workers N] [--themes N]
+    python -m experiments.e8_rests [--workers N] [--themes N]
 """
 
 from __future__ import annotations
@@ -143,7 +143,7 @@ def table_md(summary: list[dict], n_themes: int) -> str:
         label = "**Theme**" if m == "theme" else _label(m)
         lines.append(f"| {label} | " + " | ".join(val(m, c) for c, _ in COLS) + " |")
     return "\n".join([
-        f"# E7 - rest model ablation (K = {K}, λ = {LAM:g}, {n_themes} themes)", "",
+        f"# E8 - rest model ablation (K = {K}, λ = {LAM:g}, {n_themes} themes)", "",
         "HOLD scores log(1 − q) and REST log q on top of R, q = P(rest | no onset) from the corpus. "
         f"Samplers: mean over {N_SAMPLES} exact samples at τ = {TAU:g}; mean over themes. rests = share of REST "
         "ticks; beat 3 = positions 8–11; phrase end = measures 3 mod 4; rest length = mean run of REST ticks; gap = J_dp − J per measure under the "
@@ -208,16 +208,16 @@ def main() -> int:
         rows = [r for rs in ex.map(_job, range(n)) for r in rs]
     summary = summarize(rows)
     R = config.RESULTS_DIR
-    write_csv(R / "e7_rests.csv", rows)
-    write_csv(R / "e7_summary.csv", summary)
+    write_csv(R / "e8_rests.csv", rows)
+    write_csv(R / "e8_summary.csv", summary)
     md = table_md(summary, n)
-    (R / "e7_table.md").write_text(md, encoding="utf-8", newline="\n")
-    figure(summary, config.FIGURES_DIR / "e7_rests.png")
+    (R / "e8_table.md").write_text(md, encoding="utf-8", newline="\n")
+    figure(summary, config.FIGURES_DIR / "e8_rests.png")
     print(md)
     bad = {r["theme"]: r["problems"] for r in rows if r.get("problems")}
     for th, p in bad.items():
         print("ERR", th, p)
-    print(f"{n - len(bad)}/{n} themes OK -> {R / 'e7_rests.csv'} ({time.perf_counter() - t0:.0f}s)")
+    print(f"{n - len(bad)}/{n} themes OK -> {R / 'e8_rests.csv'} ({time.perf_counter() - t0:.0f}s)")
     return 1 if bad else 0
 
 

@@ -110,8 +110,8 @@ python -m experiments.e3_scaling     # E3: scaling of DP vs ILP in length and pi
 python -m experiments.e4_style       # E4: style test, Essen tables on Bach sopranos (~10 s; table: results/e4_table.md)
 python -m experiments.e5_showcase    # E5: showcase, Twinkle Twinkle (MIDI: results/e5_midi/, figure: figures/e5_twinkle.png)
 python -m experiments.e6_tau         # E6: temperature sweep of exact sampling (~20 s; table: results/e6_table.md)
-python -m experiments.e7_rests       # E7: rest model ablation, not in the paper (~80 s; table: results/e7_table.md)
-python -m experiments.e8_compare     # E8: grid model vs event model, Section VII of the paper (table: results/event/e8_table.md, figure: figures/event/e8_rhythm.png)
+python -m experiments.e7_compare     # E7: grid model vs event model, Section VII of the paper (table: results/event/e7_table.md, figure: figures/event/e7_rhythm.png)
+python -m experiments.e8_rests       # E8: rest model ablation, not in the paper (~80 s; table: results/e8_table.md)
 ```
 
 E2 and E3 measure running times, so run each one on its own on an otherwise idle machine.
@@ -122,7 +122,7 @@ E2 and E3 measure running times, so run each one on its own on an otherwise idle
 with its duration) instead of one ON / HOLD / REST label per tick. It has the same solvers (counter DP,
 ILP and LP relaxation, exact sampling, baselines); with the grid model's rhythm score
 (`EventConfig(rhythm="grid")`) it reproduces the grid model's optimum and log Z exactly, which the tests
-check. Every experiment above except E7 runs with it through `--model event`; its results go to
+check. Every experiment above except E8 runs with it through `--model event`; its results go to
 `results/event/` and `figures/event/`:
 
 ```bash
@@ -221,7 +221,7 @@ src/
   backend.py     # --model grid | event for the experiments
   event/         # event model: tables, model, dp, ilp, sampling, baselines (same API as above)
 listen/          # listening page (index.html, app.js, style.css, data.js)
-experiments/     # experiment scripts (verify_dp_ilp.py, e0_ablation.py … e8_compare.py, build_listening.py, graphical_abstract.py)
+experiments/     # experiment scripts (verify_dp_ilp.py, e0_ablation.py … e8_rests.py, build_listening.py, graphical_abstract.py)
 tests/           # pytest tests
 data/processed/  # processed data (tables, test themes)
 results/         # raw results (CSV)

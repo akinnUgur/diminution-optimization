@@ -102,7 +102,7 @@ def test_processed_data_present():
 
 
 # ---------------------------------------------------------------------------
-# Rest model (E7): q = P(rest | no onset) per (measure-in-phrase, position)
+# Rest model (E8): q = P(rest | no onset) per (measure-in-phrase, position)
 # ---------------------------------------------------------------------------
 
 import numpy as np

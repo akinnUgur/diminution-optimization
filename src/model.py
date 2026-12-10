@@ -5,7 +5,7 @@ P and kind is ON / HOLD / REST. mem(s) = P[i] for every kind.
 
 Objective (maximised): J = sum_t node[t, s_t] + sum_{t>=1} trans[s_{t-1}, s_t]
     node  = w_R * (log r(pos) if ON else log(1 - r(pos))  [+ rest term, cfg.rest != "none"])  +  lam * match
-    rest term (E7) = log(1 - q) for HOLD, log q for REST, q = P(rest | no onset) from the corpus
+    rest term (E8) = log(1 - q) for HOLD, log q for REST, q = P(rest | no onset) from the corpus
     match = 1 on a weak-beat tick where the theme starts a note and the variation sounds its pitch
             (cfg.match = "sounding": on every weak-beat tick where it sounds the theme's sounding pitch, v1)
     trans = log P_pitch(p' | mem(s)) if s' is ON else 0
@@ -41,7 +41,7 @@ class Config:
     min_max_leap: int = 7       # L5: max_leap = max(min_max_leap, largest skeleton leap)
     match: str = "onset"        # E: "onset" = theme notes starting on weak beats (current, v2)
                                 #    "sounding" = every weak-beat tick where the theme sounds (v1, ablation)
-    rest: str = "none"          # rest model (E7): "none" = HOLD and REST score the same (paper's model),
+    rest: str = "none"          # rest model (E8): "none" = HOLD and REST score the same (paper's model),
                                 #    "measure" = + log q / log(1 - q) with q per metric position,
                                 #    "phrase" = q per (measure mod 4, metric position)
 

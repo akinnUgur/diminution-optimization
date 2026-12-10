@@ -87,14 +87,14 @@ def test_e4_e5_e6_event(B):
     assert all(r["problems"] == "" for r in rows)
 
 
-def test_e8_compare_theme():
-    from experiments import e8_compare as e8
-    rows, hist = e8.run_theme(load_themes()[0].truncate(4), n=20)
+def test_e7_compare_theme():
+    from experiments import e7_compare as e7
+    rows, hist = e7.run_theme(load_themes()[0].truncate(4), n=20)
     assert all(r["problems"] == "" for r in rows)
-    assert {r["method"] for r in rows} == {"theme", *e8.METHODS}
-    s = e8.summarize(rows, [hist])
+    assert {r["method"] for r in rows} == {"theme", *e7.METHODS}
+    s = e7.summarize(rows, [hist])
     assert s[0]["method"] == "theme" and s[0]["tv_dur"] == 0
-    assert "TV durations" in e8.table_md(s)
+    assert "TV durations" in e7.table_md(s)
 
 
 @pytest.mark.parametrize("name", ["e0_ablation", "e1_lambda", "e2_methods", "e3_scaling", "e4_style",
@@ -132,9 +132,9 @@ def test_e1_midi_dir_is_per_model(B):
     assert "event" in e1.midi_dir(False).parts
 
 
-def test_e8_paper_figure(tmp_path):
-    from experiments import e8_compare as e8
-    _, hist = e8.run_theme(load_themes()[0].truncate(4), n=20)
+def test_e7_paper_figure(tmp_path):
+    from experiments import e7_compare as e7
+    _, hist = e7.run_theme(load_themes()[0].truncate(4), n=20)
     path = tmp_path / "r.png"
-    e8.paper_figure([hist], path)
+    e7.paper_figure([hist], path)
     assert path.stat().st_size > 0

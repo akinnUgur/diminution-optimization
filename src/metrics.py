@@ -247,7 +247,7 @@ def check_constraints(mel: Decoded, theme: Theme, cfg, Q: int = 16, P: set[int] 
 
 
 def rest_regions(mel: Decoded, Q: int = 16) -> dict[str, float]:
-    """Share of REST ticks overall and per region (E7): beat 3 (positions Q/2 .. 3Q/4 - 1),
+    """Share of REST ticks overall and per region (E8): beat 3 (positions Q/2 .. 3Q/4 - 1),
     phrase end (measures with index 3 mod 4) and the other ticks; rest_mean_len = mean length of a
     run of consecutive REST ticks. nan for an empty region / a melody without rests."""
     def share(ticks):

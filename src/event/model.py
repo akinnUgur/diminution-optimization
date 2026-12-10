@@ -64,7 +64,7 @@ class EventConfig(Config):
         if self.d_max < 1:
             raise ValueError("d_max must be >= 1")
         if self.rest != "none":
-            raise ValueError("the grid model's rest term (E7) does not exist in the event model: rest='none'")
+            raise ValueError("the grid model's rest term (E8) does not exist in the event model: rest='none'")
 
     def local_only(self) -> EventConfig:
         return EventConfig(**{**self.__dict__, "G1": False, "G2": False, "G3": False})
