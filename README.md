@@ -1,6 +1,6 @@
 # diminution-optimization
 
-**Melodic diminution as constrained integer optimization.** CSE 5013 Optimization Theory term project.
+**Melodic diminution as exact ILP / DP: theme-conditioned variation generation (paper + code)** 
 
 A monophonic theme is turned into an ornamented variation, the way classical variations fill the space
 between a theme's notes with shorter ones. No neural network is involved: the notes on the theme's strong
